@@ -1,5 +1,11 @@
 import { Link } from 'react-router-dom';
+import { useMemo } from 'react';
 import { useAppSelector } from '../store/hooks';
+import {
+  budgetPeriodLabel,
+  computeBudgetSpent,
+  findOverallMonthlyBudget,
+} from '../lib/aggregates';
 import { formatCurrency, getCurrentMonthLabel } from '../lib/format';
 import { categoryStyles } from '../lib/styles';
 import EmptyState from '../components/EmptyState';
@@ -8,7 +14,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
 export default function Dashboard() {
-  const { user, categories, transactions, settings, accounts } = useAppSelector(
+  const { user, categories, transactions, settings, accounts, budgets } = useAppSelector(
     (state) => state.app,
   );
 
@@ -17,18 +23,25 @@ export default function Dashboard() {
   const recentTransactions = transactions.slice(0, 5);
   const sortedCategories = [...categories].sort((a, b) => b.spent - a.spent);
   const budgetCategories = sortedCategories.filter((c) => c.budgetEnabled);
+
+  const overallBudget = useMemo(() => findOverallMonthlyBudget(budgets), [budgets]);
+  const activeBudgets = useMemo(() => {
+    const active = budgets.filter((b) => b.active);
+    const overallId = overallBudget?.id;
+    return active.filter((b) => b.id !== overallId).slice(0, 3);
+  }, [budgets, overallBudget]);
+  const overallSpent = overallBudget
+    ? computeBudgetSpent(overallBudget, transactions)
+    : user.monthlySpent;
+  const overallLimit = overallBudget?.amount ?? user.monthlyBudget;
   const budgetUsagePercent =
-    user.monthlyBudget > 0
-      ? Math.min(100, (user.monthlySpent / user.monthlyBudget) * 100)
-      : 0;
+    overallLimit > 0 ? Math.min(100, (overallSpent / overallLimit) * 100) : 0;
   const categorySegments = budgetCategories
     .filter((category) => category.spent > 0)
     .map((category) => ({
       id: category.id,
       width:
-        user.monthlySpent > 0
-          ? (category.spent / user.monthlySpent) * budgetUsagePercent
-          : 0,
+        overallSpent > 0 ? (category.spent / overallSpent) * budgetUsagePercent : 0,
       color: category.color,
     }));
   const trendIsPositive = user.netWorthChangePercent >= 0;
@@ -76,21 +89,25 @@ export default function Dashboard() {
         <div className="lg:col-span-2 flex flex-col gap-6">
           <Card>
             <div className="flex items-center justify-between mb-5">
-              <h2 className="text-h2 font-semibold text-fg">Monthly budget</h2>
-              <span className="text-muted text-[12px]">{monthLabel}</span>
+              <h2 className="text-h2 font-semibold text-fg">
+                {overallBudget ? overallBudget.name : 'Monthly budget'}
+              </h2>
+              <Link to="/settings/budgets" className="text-brand text-[13px] font-medium hover:underline">
+                Manage
+              </Link>
             </div>
 
             <div className="grid grid-cols-3 gap-4 mb-5">
               {[
-                { label: 'Spent', value: user.monthlySpent, tone: 'text-fg' },
+                { label: 'Spent', value: overallSpent, tone: 'text-fg' },
                 {
                   label: 'Budget',
-                  value: user.monthlyBudget,
+                  value: overallLimit,
                   tone: 'text-muted',
                 },
                 {
                   label: 'Remaining',
-                  value: Math.max(0, user.monthlyBudget - user.monthlySpent),
+                  value: Math.max(0, overallLimit - overallSpent),
                   tone: 'text-success',
                 },
               ].map((item) => (
@@ -105,7 +122,7 @@ export default function Dashboard() {
 
             <div className="flex justify-between text-[12px] text-muted mb-2 tabular-nums">
               <span>{budgetUsagePercent.toFixed(0)}% used</span>
-              <span>{transactions.length} transactions</span>
+              <span>{monthLabel}</span>
             </div>
 
             <div className="h-2.5 rounded-full bg-surface-2 overflow-hidden flex">
@@ -125,6 +142,50 @@ export default function Dashboard() {
               )}
             </div>
           </Card>
+
+          {activeBudgets.length > 0 ? (
+            <section>
+              <div className="flex items-center justify-between mb-3 px-1">
+                <h2 className="text-h2 font-semibold text-fg">Budgets</h2>
+                <Link
+                  to="/settings/budgets"
+                  className="text-brand text-[13px] font-medium hover:underline"
+                >
+                  See all
+                </Link>
+              </div>
+              <div className="flex flex-col gap-3">
+                {activeBudgets.map((budget) => {
+                  const spent = computeBudgetSpent(budget, transactions);
+                  const percent =
+                    budget.amount > 0 ? Math.min(100, (spent / budget.amount) * 100) : 0;
+                  const styles = categoryStyles[budget.color];
+                  return (
+                    <Card key={budget.id} padding="md" className="!p-4">
+                      <div className="flex items-center justify-between gap-3 mb-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`material-symbols-outlined ${styles.text}`}>
+                            {budget.icon}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-fg font-medium truncate">{budget.name}</div>
+                            <div className="text-muted text-[12px]">{budgetPeriodLabel(budget)}</div>
+                          </div>
+                        </div>
+                        <div className="text-muted text-[12px] tabular-nums shrink-0">
+                          {formatCurrency(spent, currency, { maximumFractionDigits: 0 })} /{' '}
+                          {formatCurrency(budget.amount, currency, { maximumFractionDigits: 0 })}
+                        </div>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-surface overflow-hidden">
+                        <div className={`h-full ${styles.bar}`} style={{ width: `${percent}%` }} />
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           <section>
             <div className="flex items-center justify-between mb-3 px-1">

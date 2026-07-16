@@ -11,6 +11,8 @@ import ExtractionRulesSettings from './pages/ExtractionRulesSettings';
 import RecurringRulesSettings from './pages/RecurringRulesSettings';
 import CsvToolsSettings from './pages/CsvToolsSettings';
 import BackupRestoreSettings from './pages/BackupRestoreSettings';
+import BudgetsSettings from './pages/BudgetsSettings';
+import Landing from './pages/Landing';
 import NativeDeepLinks from './components/NativeDeepLinks';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { getRouterBasename } from './lib/router';
@@ -22,6 +24,7 @@ function AppRoutes() {
     <>
       <NativeDeepLinks />
       <Routes>
+        <Route path="/landing" element={<Landing />} />
         <Route path="/" element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="transactions" element={<Transactions />} />
@@ -30,6 +33,7 @@ function AppRoutes() {
           <Route path="add" element={<AddTransactionSheetRoute />} />
           <Route path="add-expense" element={<AddTransactionSheetRoute />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="settings/budgets" element={<BudgetsSettings />} />
           <Route path="settings/extraction-rules" element={<ExtractionRulesSettings />} />
           <Route path="settings/recurring" element={<RecurringRulesSettings />} />
           <Route path="settings/csv" element={<CsvToolsSettings />} />

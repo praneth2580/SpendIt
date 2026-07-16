@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useAppSelector } from '../store/hooks';
 import {
+  budgetPeriodLabel,
+  computeBudgetSpent,
   computeMonthlyIncome,
   computePreviousMonthSpent,
   getTopCategory,
@@ -12,7 +15,7 @@ import { StatCard } from '../components/FinanceCards';
 import Card from '../components/ui/Card';
 
 export default function StatsInsights() {
-  const { categories, transactions, user, settings } = useAppSelector((state) => state.app);
+  const { categories, transactions, user, settings, budgets } = useAppSelector((state) => state.app);
   const currency = settings.currency;
   const monthLabel = getCurrentMonthLabel();
 
@@ -30,6 +33,7 @@ export default function StatsInsights() {
     () => [...budgetCategories].sort((a, b) => b.spent - a.spent),
     [budgetCategories],
   );
+  const activeBudgets = useMemo(() => budgets.filter((b) => b.active), [budgets]);
   const netSavings = monthlyIncome - user.monthlySpent;
   const spendingChange =
     previousMonthSpent > 0
@@ -77,6 +81,47 @@ export default function StatsInsights() {
           hint={`${user.monthlyBudget > 0 ? Math.min(100, (user.monthlySpent / user.monthlyBudget) * 100).toFixed(0) : 0}% used`}
         />
       </div>
+
+      {activeBudgets.length > 0 ? (
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-h2 font-semibold text-fg">Budgets</h2>
+            <Link to="/settings/budgets" className="text-brand text-[13px] font-medium hover:underline">
+              Manage
+            </Link>
+          </div>
+          <div className="flex flex-col gap-3">
+            {activeBudgets.map((budget) => {
+              const spent = computeBudgetSpent(budget, transactions);
+              const percent =
+                budget.amount > 0 ? Math.min(100, (spent / budget.amount) * 100) : 0;
+              const styles = categoryStyles[budget.color];
+              return (
+                <div key={budget.id}>
+                  <div className="flex items-center justify-between gap-3 mb-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`material-symbols-outlined text-[18px] ${styles.text}`}>
+                        {budget.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-fg font-medium truncate">{budget.name}</div>
+                        <div className="text-muted text-[12px]">{budgetPeriodLabel(budget)}</div>
+                      </div>
+                    </div>
+                    <div className="text-muted text-[12px] tabular-nums shrink-0">
+                      {formatCurrency(spent, currency, { maximumFractionDigits: 0 })} /{' '}
+                      {formatCurrency(budget.amount, currency, { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-surface overflow-hidden">
+                    <div className={`h-full ${styles.bar}`} style={{ width: `${percent}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       {topCategory && topCategory.spent > 0 ? (
         <Card variant="gradient">

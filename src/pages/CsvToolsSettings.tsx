@@ -7,11 +7,18 @@ import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { addAccount, addCategory, importTransactionsBulk } from '../store/appSlice';
 import { store } from '../store';
 import {
-  buildTransactionsImportPreview,
+  buildPreviewFromNormalized,
   exportAccountsCsv,
   exportCategoriesCsv,
   exportTransactionsCsv,
 } from '../lib/csv';
+import {
+  IMPORT_SOURCE_OPTIONS,
+  getAdapter,
+  parseImportCsv,
+  readCsvFileAsText,
+  type ImportSourceId,
+} from '../lib/importers';
 
 function downloadText(filename: string, content: string, mime = 'text/csv') {
   const blob = new Blob([content], { type: `${mime};charset=utf-8` });
@@ -28,25 +35,43 @@ export default function CsvToolsSettings() {
   const { transactions, categories, accounts } = useAppSelector((s) => s.app);
 
   const [includeCatalog, setIncludeCatalog] = useState(true);
+  const [source, setSource] = useState<ImportSourceId>('auto');
   const [file, setFile] = useState<File | null>(null);
   const [csvText, setCsvText] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const preview = useMemo(() => {
+  const parsed = useMemo(() => {
     if (!csvText) return null;
     try {
-      return buildTransactionsImportPreview({
-        csvText,
+      return parseImportCsv(csvText, source);
+    } catch {
+      return null;
+    }
+  }, [csvText, source]);
+
+  const preview = useMemo(() => {
+    if (!parsed) return null;
+    try {
+      return buildPreviewFromNormalized({
+        rows: parsed.rows,
         existingTransactions: transactions,
         existingAccounts: accounts,
         existingCategories: categories,
+        skippedInvalid: parsed.skippedInvalid,
       });
     } catch {
       return null;
     }
-  }, [csvText, transactions, accounts, categories]);
+  }, [parsed, transactions, accounts, categories]);
+
+  const sourceHint =
+    source === 'auto'
+      ? parsed
+        ? `Detected: ${parsed.detected.label}${parsed.detected.confidence === 'low' ? ' (low confidence)' : ''}`
+        : 'We’ll try Ivy Wallet, SpendIt, or Cashew from the CSV headers.'
+      : getAdapter(source).hint;
 
   const exportNow = () => {
     const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -63,7 +88,7 @@ export default function CsvToolsSettings() {
     setCsvText('');
     if (!f) return;
     try {
-      const text = await f.text();
+      const text = await readCsvFileAsText(f);
       setCsvText(text);
     } catch {
       setError('Could not read file.');
@@ -75,7 +100,6 @@ export default function CsvToolsSettings() {
     setBusy(true);
     setError(null);
     try {
-      // Create missing accounts/categories first so tx mapping is stable.
       for (const name of preview.missingAccounts) {
         await dispatch(
           addAccount({
@@ -174,7 +198,7 @@ export default function CsvToolsSettings() {
         <div className="min-w-0 flex-1">
           <h1 className="page-title truncate">CSV import/export</h1>
           <p className="text-muted text-[13px] mt-0.5">
-            Export your transactions to a portable CSV and import them back later.
+            Export SpendIt CSV, or import from SpendIt, Ivy Wallet, or Cashew.
           </p>
         </div>
       </div>
@@ -204,13 +228,29 @@ export default function CsvToolsSettings() {
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Import</h2>
         <p className="text-muted text-[13px] mb-4">
-          Pick a CSV exported from SpendIt (or with the same header names). We’ll preview the
-          changes and create missing accounts/categories by name.
+          Choose the app the file came from (or auto-detect). We’ll preview changes and create missing
+          accounts/categories by name.
         </p>
+
+        <label className="block mb-3">
+          <span className="text-fg text-[13px] font-medium">Source</span>
+          <select
+            className="mt-1.5 w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-fg text-[14px]"
+            value={source}
+            onChange={(e) => setSource(e.target.value as ImportSourceId)}
+          >
+            {IMPORT_SOURCE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <span className="block text-subtle text-[12px] mt-1.5">{sourceHint}</span>
+        </label>
 
         <input
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,text/csv,text/plain"
           onChange={(e) => void pickFile(e.target.files?.[0] ?? null)}
           className="block w-full text-[13px] text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-border file:bg-surface-2 file:text-fg file:font-medium hover:file:bg-elevated"
         />
@@ -223,21 +263,36 @@ export default function CsvToolsSettings() {
 
         {error ? <p className="text-danger text-[12px] mt-2">{error}</p> : null}
 
+        {parsed?.warnings.length ? (
+          <ul className="mt-2 text-subtle text-[12px] list-disc pl-4 space-y-0.5">
+            {parsed.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
+
         {preview ? (
           <div className="mt-4 rounded-2xl border border-border bg-surface-2 p-4">
             <p className="text-fg font-semibold">Preview</p>
+            {parsed ? (
+              <p className="text-subtle text-[12px] mt-1">
+                Format: {parsed.detected.label}
+                {source === 'auto' ? ` · ${parsed.detected.confidence} confidence` : null}
+              </p>
+            ) : null}
             <div className="text-muted text-[13px] mt-2 flex flex-col gap-1">
               <div>
                 Will import <span className="text-fg font-semibold">{preview.toCreate.length}</span>{' '}
                 transactions
               </div>
               <div>
-                Will create <span className="text-fg font-semibold">{preview.missingAccounts.length}</span> accounts and{' '}
+                Will create <span className="text-fg font-semibold">{preview.missingAccounts.length}</span>{' '}
+                accounts and{' '}
                 <span className="text-fg font-semibold">{preview.missingCategories.length}</span> categories
               </div>
               <div>
-                Skipped <span className="text-fg font-semibold">{preview.skippedExisting}</span> duplicates and{' '}
-                <span className="text-fg font-semibold">{preview.skippedInvalid}</span> invalid rows
+                Skipped <span className="text-fg font-semibold">{preview.skippedExisting}</span> duplicates
+                and <span className="text-fg font-semibold">{preview.skippedInvalid}</span> invalid rows
               </div>
             </div>
             <Button
@@ -268,4 +323,3 @@ export default function CsvToolsSettings() {
     </div>
   );
 }
-

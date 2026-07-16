@@ -5,9 +5,12 @@ import {
   computeNetWorthChangePercent,
   computeTotalNetWorth,
   computeTotalNetWorthFromAccounts,
+  findOverallMonthlyBudget,
+  resolveMonthlyBudgetAmount,
   syncAccountBalances,
   syncCategorySpent,
 } from '../lib/aggregates';
+import { sortBudgets } from '../lib/budgets';
 import {
   buildTransactionFromRule,
   computeNextRunAt,
@@ -16,11 +19,13 @@ import {
 } from '../lib/recurring';
 import {
   clearDatabase,
+  deleteStoredBudget,
   deleteStoredTransaction,
   deleteRecurringRule,
   loadPersistedData,
   saveAccount,
   saveAllCategories,
+  saveBudget,
   saveCategory,
   saveExtractionRules,
   saveRecurringRule,
@@ -31,9 +36,11 @@ import {
 import type {
   AppDataState,
   AppSettings,
+  Budget,
   Category,
   ExtractionRule,
   NewAccount,
+  NewBudget,
   NewCategory,
   NewExtractionRule,
   PendingRecurringInstance,
@@ -47,6 +54,7 @@ function buildUserSummary(
   transactions: Transaction[],
   settings: AppSettings,
   accounts: AppDataState['accounts'],
+  budgets: Budget[],
 ): UserSummary {
   const totalNetWorth =
     accounts.length > 0
@@ -91,7 +99,7 @@ function buildUserSummary(
   return {
     totalNetWorth,
     monthlySpent: computeMonthlySpent(transactions),
-    monthlyBudget: settings.monthlyBudget,
+    monthlyBudget: resolveMonthlyBudgetAmount(budgets, settings.monthlyBudget),
     netWorthChangePercent,
   };
 }
@@ -101,16 +109,19 @@ function withDerivedState(
   categories: Category[],
   accounts: AppDataState['accounts'],
   settings: AppSettings,
+  budgets: Budget[],
 ) {
   const syncedCategories = syncCategorySpent(categories, transactions);
   const syncedAccounts = syncAccountBalances(accounts, transactions);
+  const sorted = sortBudgets(budgets);
 
   return {
     transactions,
     categories: syncedCategories,
     accounts: syncedAccounts,
+    budgets: sorted,
     settings,
-    user: buildUserSummary(transactions, settings, syncedAccounts),
+    user: buildUserSummary(transactions, settings, syncedAccounts, sorted),
   };
 }
 
@@ -134,6 +145,7 @@ const initialState: AppDataState = {
   transactions: [],
   categories: [],
   accounts: [],
+  budgets: [],
   pendingUpiImport: null,
   pendingRecurringQueue: [],
   processedSmsKeys: [],
@@ -149,6 +161,7 @@ async function loadAppState() {
       data.categories,
       data.accounts,
       data.settings,
+      data.budgets ?? [],
     ),
     processedSmsKeys: data.processedSmsKeys,
     extractionRules: data.extractionRules,
@@ -222,6 +235,7 @@ export const refreshRecurring = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
     await saveAllCategories(nextState.categories);
     return applyRecurringSyncToState(nextState, sync);
@@ -287,6 +301,7 @@ export const addTransaction = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     await saveAllCategories(nextState.categories);
@@ -346,6 +361,7 @@ export const confirmRecurringPending = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
     await saveAllCategories(nextState.categories);
     return applyRecurringSyncToState(nextState, sync);
@@ -391,6 +407,7 @@ export const skipRecurringPending = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
     await saveAllCategories(nextState.categories);
     return applyRecurringSyncToState(nextState, sync);
@@ -413,6 +430,7 @@ export const importTransactionsBulk = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     // Persist each record (fast enough for typical CSV imports).
@@ -457,6 +475,7 @@ export const updateTransaction = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     await saveTransaction(updated);
@@ -478,6 +497,7 @@ export const deleteTransaction = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     await deleteStoredTransaction(id);
@@ -503,6 +523,7 @@ export const addCategory = createAsyncThunk(
       nextCategories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     await saveCategory({ ...nextCategory, spent: 0 });
@@ -534,6 +555,7 @@ export const updateCategory = createAsyncThunk(
       nextCategories,
       state.app.accounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     await saveCategory(updated);
@@ -558,6 +580,7 @@ export const addAccount = createAsyncThunk(
       state.app.categories,
       nextAccounts,
       state.app.settings,
+      state.app.budgets,
     );
 
     await saveAccount(nextAccount);
@@ -571,16 +594,105 @@ export const updateBudget = createAsyncThunk(
   async (amount: number, { getState }) => {
     const state = getState() as { app: AppDataState };
     const nextSettings = { ...state.app.settings, monthlyBudget: amount };
+
+    let nextBudgets = state.app.budgets;
+    const overall = findOverallMonthlyBudget(state.app.budgets);
+    if (overall) {
+      const updated = { ...overall, amount };
+      await saveBudget(updated);
+      nextBudgets = state.app.budgets.map((b) => (b.id === updated.id ? updated : b));
+    }
+
     const nextState = withDerivedState(
       state.app.transactions,
       state.app.categories,
       state.app.accounts,
       nextSettings,
+      nextBudgets,
     );
 
     await saveSettings(nextSettings);
 
     return nextState;
+  },
+);
+
+export type BudgetUpsert = NewBudget & { id?: string };
+
+export const upsertBudget = createAsyncThunk(
+  'app/upsertBudget',
+  async (payload: BudgetUpsert, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const existing = payload.id
+      ? state.app.budgets.find((b) => b.id === payload.id)
+      : undefined;
+
+    const categoryIds = payload.categoryIds?.filter(Boolean) ?? [];
+    const accountIds = payload.accountIds?.filter(Boolean) ?? [];
+    const includeTypes =
+      payload.includeTypes?.length ? payload.includeTypes : (['expense'] as const);
+
+    const nextBudget: Budget = {
+      id: existing?.id ?? uuidv4(),
+      name: payload.name.trim(),
+      amount: Math.abs(payload.amount),
+      period: payload.period,
+      customDays:
+        payload.period === 'custom'
+          ? Math.max(1, Math.floor(payload.customDays ?? 30))
+          : undefined,
+      anchorDate: payload.anchorDate,
+      categoryIds: categoryIds.length ? categoryIds : undefined,
+      accountIds: accountIds.length ? accountIds : undefined,
+      includeTypes: [...includeTypes],
+      rolloverEnabled: payload.rolloverEnabled ?? false,
+      icon: payload.icon || 'account_balance_wallet',
+      color: payload.color || 'primary',
+      active: payload.active,
+      sortOrder: payload.sortOrder ?? existing?.sortOrder ?? state.app.budgets.length,
+    };
+
+    await saveBudget(nextBudget);
+
+    const nextBudgets = existing
+      ? state.app.budgets.map((b) => (b.id === nextBudget.id ? nextBudget : b))
+      : [...state.app.budgets, nextBudget];
+
+    let nextSettings = state.app.settings;
+    const isOverallMonthly =
+      nextBudget.active &&
+      nextBudget.period === 'monthly' &&
+      (!nextBudget.categoryIds || nextBudget.categoryIds.length === 0) &&
+      (!nextBudget.accountIds || nextBudget.accountIds.length === 0);
+
+    if (isOverallMonthly) {
+      nextSettings = { ...nextSettings, monthlyBudget: nextBudget.amount };
+      await saveSettings(nextSettings);
+    }
+
+    return withDerivedState(
+      state.app.transactions,
+      state.app.categories,
+      state.app.accounts,
+      nextSettings,
+      nextBudgets,
+    );
+  },
+);
+
+export const removeBudget = createAsyncThunk(
+  'app/removeBudget',
+  async (id: string, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    await deleteStoredBudget(id);
+    const nextBudgets = state.app.budgets.filter((b) => b.id !== id);
+    return withDerivedState(
+      state.app.transactions,
+      state.app.categories,
+      state.app.accounts,
+      state.app.settings,
+      nextBudgets,
+    );
   },
 );
 
@@ -594,6 +706,7 @@ export const updateSettings = createAsyncThunk(
       state.app.categories,
       state.app.accounts,
       nextSettings,
+      state.app.budgets,
     );
 
     await saveSettings(nextSettings);
@@ -790,6 +903,14 @@ const appSlice = createSlice({
         ...action.payload.nextState,
       }))
       .addCase(updateBudget.fulfilled, (state, action) => ({
+        ...state,
+        ...action.payload,
+      }))
+      .addCase(upsertBudget.fulfilled, (state, action) => ({
+        ...state,
+        ...action.payload,
+      }))
+      .addCase(removeBudget.fulfilled, (state, action) => ({
         ...state,
         ...action.payload,
       }))

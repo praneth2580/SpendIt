@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { clearAppData, updateBudget, updateCategory, updateSettings } from '../store/appSlice';
 import { isAndroid } from '../lib/capacitor';
@@ -268,9 +269,24 @@ export default function Settings() {
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div>
+            <h2 className="text-h2 font-semibold text-fg mb-1">Budgets</h2>
+            <p className="text-muted text-[13px]">
+              Multiple budgets with weekly/monthly/custom periods, optional categories and accounts.
+            </p>
+          </div>
+        </div>
+        <Button to="/settings/budgets" variant="secondary" fullWidth className="mt-4">
+          <span className="material-symbols-outlined text-[18px]">account_balance_wallet</span>
+          Manage budgets
+        </Button>
+      </Card>
+
+      <Card>
+        <div className="flex items-start justify-between gap-3">
+          <div>
             <h2 className="text-h2 font-semibold text-fg mb-1">CSV import/export</h2>
             <p className="text-muted text-[13px]">
-              Move transactions between devices, spreadsheets, or other apps.
+              Move transactions between devices, or import from Ivy Wallet and Cashew.
             </p>
           </div>
         </div>
@@ -425,11 +441,18 @@ export default function Settings() {
           </div>
 
           <MonthlyBudgetField
-            key={settings.monthlyBudget}
-            monthlyBudget={settings.monthlyBudget}
+            key={user.monthlyBudget}
+            monthlyBudget={user.monthlyBudget}
             onSave={(amount) => void dispatch(updateBudget(amount))}
           />
-          <p className="text-muted text-[12px] -mt-2 tabular-nums">
+          <p className="text-muted text-[12px] -mt-2">
+            Shortcut for the overall monthly budget. Use{' '}
+            <Link to="/settings/budgets" className="text-brand font-medium hover:underline">
+              Budgets
+            </Link>{' '}
+            for periods, categories, and accounts.
+          </p>
+          <p className="text-muted text-[12px] -mt-3 tabular-nums">
             {formatCurrency(user.monthlySpent, settings.currency, {
               maximumFractionDigits: 0,
             })}{' '}

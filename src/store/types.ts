@@ -166,6 +166,42 @@ export interface RecurringRule {
   active: boolean;
 }
 
+export type BudgetPeriod =
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'yearly'
+  | 'custom';
+
+export type BudgetIncludeType = 'expense' | 'transfer';
+
+/**
+ * First-class spending limit. Empty categoryIds / accountIds = all.
+ * Spent is computed from transactions for the current period window.
+ */
+export interface Budget {
+  id: string;
+  name: string;
+  amount: number;
+  period: BudgetPeriod;
+  /** Required when period === 'custom' */
+  customDays?: number;
+  /** Period alignment anchor (yyyy-mm-dd) */
+  anchorDate: string;
+  /** Empty / omit = all categories */
+  categoryIds?: string[];
+  /** Empty / omit = all accounts */
+  accountIds?: string[];
+  /** Defaults to ['expense'] */
+  includeTypes?: BudgetIncludeType[];
+  rolloverEnabled?: boolean;
+  icon: string;
+  color: 'primary' | 'secondary' | 'tertiary';
+  active: boolean;
+  sortOrder?: number;
+}
+
 export interface AppDataState {
   hydrated: boolean;
   user: UserSummary;
@@ -173,6 +209,7 @@ export interface AppDataState {
   transactions: Transaction[];
   categories: Category[];
   accounts: Account[];
+  budgets: Budget[];
   pendingUpiImport: PendingUpiImport | null;
   /** Queue of due recurring items needing approval (FIFO) */
   pendingRecurringQueue: PendingRecurringInstance[];
@@ -183,3 +220,4 @@ export interface AppDataState {
 
 export type NewCategory = Omit<Category, 'id' | 'spent'>;
 export type NewAccount = Omit<Account, 'id' | 'balance'>;
+export type NewBudget = Omit<Budget, 'id'>;

@@ -1,4 +1,5 @@
-import type { AppSettings, Category, Transaction } from '../store/types';
+import type { AppSettings, Budget, Category, Transaction } from '../store/types';
+import { buildBudgetsFromLegacy } from './budgets';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   currency: 'INR',
@@ -111,6 +112,14 @@ export const DEFAULT_ACCOUNTS = [
 
 export const DEFAULT_TRANSACTIONS: Transaction[] = [];
 
+/** Seeded when IndexedDB is first created (from settings + category budgets). */
+export function buildDefaultBudgets(
+  settings: AppSettings = DEFAULT_SETTINGS,
+  categories: Category[] = DEFAULT_CATEGORIES,
+): Budget[] {
+  return buildBudgetsFromLegacy({ settings, categories });
+}
+
 export const CATEGORY_ICON_OPTIONS = [
   'restaurant',
   'directions_car',
@@ -126,6 +135,13 @@ export const CATEGORY_ICON_OPTIONS = [
   'school',
   'pets',
   'celebration',
+] as const;
+
+export const BUDGET_ICON_OPTIONS = [
+  'account_balance_wallet',
+  'savings',
+  'payments',
+  ...CATEGORY_ICON_OPTIONS,
 ] as const;
 
 export const COLOR_OPTIONS = ['primary', 'secondary', 'tertiary'] as const;

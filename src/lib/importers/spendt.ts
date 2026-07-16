@@ -1,0 +1,118 @@
+import { parseCsv, type CsvRow } from '../csv';
+import type { TransactionType } from '../../store/types';
+import {
+  defaultIconColorForType,
+  defaultIconForType,
+  parseAmountNumber,
+  parseImportDate,
+} from './parseDate';
+import type { ImportAdapter, NormalizedImportTx } from './types';
+
+function rowGet(row: CsvRow, ...keys: string[]): string {
+  for (const key of keys) {
+    const v = row[key];
+    if (v != null && v.trim()) return v.trim();
+  }
+  return '';
+}
+
+export const spendtAdapter: ImportAdapter = {
+  id: 'spendt',
+  label: 'SpendIt CSV',
+  hint: 'CSV exported from SpendIt’s CSV tools.',
+  matchesHeaders(headers) {
+    return (
+      headers.includes('amount') &&
+      headers.includes('type') &&
+      (headers.includes('createdat') || headers.includes('merchant'))
+    );
+  },
+  parse(csvText) {
+    const { rows } = parseCsv(csvText);
+    const out: NormalizedImportTx[] = [];
+    let skippedInvalid = 0;
+    const warnings: string[] = [];
+
+    for (const row of rows) {
+      const createdAt = parseImportDate(rowGet(row, 'createdat', 'date', 'timestamp'));
+      if (!createdAt) {
+        skippedInvalid += 1;
+        continue;
+      }
+
+      const typeRaw = rowGet(row, 'type').toLowerCase();
+      const type: TransactionType =
+        typeRaw === 'income' || typeRaw === 'transfer' ? typeRaw : 'expense';
+
+      const amountRaw = parseAmountNumber(rowGet(row, 'amount'));
+      if (amountRaw == null || amountRaw === 0) {
+        skippedInvalid += 1;
+        continue;
+      }
+
+      const merchant = rowGet(row, 'merchant', 'note', 'description');
+      if (!merchant) {
+        skippedInvalid += 1;
+        continue;
+      }
+
+      const icon = rowGet(row, 'icon') || defaultIconForType(type);
+      const iconColorRaw = rowGet(row, 'iconcolor');
+      const iconColor =
+        iconColorRaw === 'primary' || iconColorRaw === 'secondary' || iconColorRaw === 'tertiary'
+          ? iconColorRaw
+          : defaultIconColorForType(type);
+
+      const categoryName = rowGet(row, 'category') || undefined;
+      const accountName = rowGet(row, 'account') || undefined;
+      const fromAccountName = rowGet(row, 'fromaccount') || undefined;
+      const toAccountName = rowGet(row, 'toaccount') || undefined;
+      const id = rowGet(row, 'id') || crypto.randomUUID();
+      const recurringRuleId = rowGet(row, 'recurringruleid') || undefined;
+
+      if (type === 'transfer') {
+        if (!fromAccountName || !toAccountName || fromAccountName.toLowerCase() === toAccountName.toLowerCase()) {
+          skippedInvalid += 1;
+          continue;
+        }
+        out.push({
+          id,
+          createdAt,
+          type,
+          amount: Math.abs(amountRaw),
+          merchant,
+          icon,
+          iconColor,
+          fromAccountName,
+          toAccountName,
+          recurringRuleId,
+        });
+        continue;
+      }
+
+      if (!accountName) {
+        skippedInvalid += 1;
+        continue;
+      }
+      if (type === 'expense' && !categoryName) {
+        skippedInvalid += 1;
+        continue;
+      }
+
+      out.push({
+        id,
+        createdAt,
+        type,
+        amount: type === 'expense' ? -Math.abs(amountRaw) : Math.abs(amountRaw),
+        merchant,
+        icon,
+        iconColor,
+        categoryName: type === 'expense' ? categoryName : undefined,
+        accountName,
+        recurringRuleId,
+      });
+    }
+
+    return { rows: out, skippedInvalid, warnings };
+  },
+};

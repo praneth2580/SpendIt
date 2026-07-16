@@ -2,6 +2,7 @@ import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type {
   Account,
   AppSettings,
+  Budget,
   Category,
   ExtractionRule,
   RecurringRule,
@@ -9,7 +10,9 @@ import type {
 } from '../store/types';
 import { DEFAULT_EXTRACTION_RULES } from './extractionRuleTemplates';
 import { processRecurringRules } from './recurring';
+import { buildBudgetsFromLegacy, sortBudgets } from './budgets';
 import {
+  buildDefaultBudgets,
   DEFAULT_ACCOUNTS,
   DEFAULT_CATEGORIES,
   DEFAULT_SETTINGS,
@@ -37,6 +40,10 @@ interface SpendtDB extends DBSchema {
     key: string;
     value: Account;
   };
+  budgets: {
+    key: string;
+    value: Budget;
+  };
   settings: {
     key: string;
     value: AppSettings & { key: 'app' };
@@ -52,7 +59,7 @@ interface SpendtDB extends DBSchema {
 }
 
 const DB_NAME = 'spendt';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 let dbPromise: Promise<IDBPDatabase<SpendtDB>> | null = null;
 
@@ -85,6 +92,10 @@ function ensureAllStores(db: IDBPDatabase<SpendtDB>) {
   if (!db.objectStoreNames.contains('extractionRules')) {
     db.createObjectStore('extractionRules', { keyPath: 'id' });
   }
+
+  if (!db.objectStoreNames.contains('budgets')) {
+    db.createObjectStore('budgets', { keyPath: 'id' });
+  }
 }
 
 function getDb() {
@@ -106,14 +117,25 @@ function hasExtractionRulesStore(db: IDBPDatabase<SpendtDB>) {
   return db.objectStoreNames.contains('extractionRules');
 }
 
+function hasBudgetsStore(db: IDBPDatabase<SpendtDB>) {
+  return db.objectStoreNames.contains('budgets');
+}
+
 async function ensureSeeded(db: IDBPDatabase<SpendtDB>) {
   const meta = await db.get('meta', 'seed');
   if (meta?.seeded) return;
 
   const storeNames: Array<
-    'transactions' | 'categories' | 'accounts' | 'settings' | 'meta' | 'extractionRules'
+    | 'transactions'
+    | 'categories'
+    | 'accounts'
+    | 'settings'
+    | 'meta'
+    | 'extractionRules'
+    | 'budgets'
   > = ['transactions', 'categories', 'accounts', 'settings', 'meta'];
   if (hasExtractionRulesStore(db)) storeNames.push('extractionRules');
+  if (hasBudgetsStore(db)) storeNames.push('budgets');
 
   const tx = db.transaction(storeNames, 'readwrite');
 
@@ -135,8 +157,17 @@ async function ensureSeeded(db: IDBPDatabase<SpendtDB>) {
     }
   }
 
+  if (hasBudgetsStore(db)) {
+    for (const budget of buildDefaultBudgets()) {
+      await tx.objectStore('budgets').put(budget);
+    }
+  }
+
   await tx.objectStore('settings').put({ key: 'app', ...DEFAULT_SETTINGS });
   await tx.objectStore('meta').put({ key: 'seed', seeded: true });
+  if (hasBudgetsStore(db)) {
+    await tx.objectStore('meta').put({ key: 'budgetsMigrated', seeded: true });
+  }
   await tx.done;
 }
 
@@ -162,6 +193,38 @@ async function ensureAccounts(db: IDBPDatabase<SpendtDB>) {
     await tx.store.put(account);
   }
   await tx.done;
+}
+
+/** Migrate legacy monthlyBudget + category.budget into Budget entities once. */
+async function ensureBudgetsMigrated(
+  db: IDBPDatabase<SpendtDB>,
+  settings: AppSettings,
+  categories: Category[],
+): Promise<Budget[]> {
+  if (!hasBudgetsStore(db)) return [];
+
+  const existing = await db.getAll('budgets');
+  if (existing.length > 0) {
+    const meta = await db.get('meta', 'budgetsMigrated');
+    if (!meta?.seeded) {
+      await db.put('meta', { key: 'budgetsMigrated', seeded: true });
+    }
+    return sortBudgets(existing);
+  }
+
+  const meta = await db.get('meta', 'budgetsMigrated');
+  if (meta?.seeded) return [];
+
+  const migrated = buildBudgetsFromLegacy({ settings, categories });
+  if (migrated.length > 0) {
+    const tx = db.transaction('budgets', 'readwrite');
+    for (const budget of migrated) {
+      await tx.store.put(budget);
+    }
+    await tx.done;
+  }
+  await db.put('meta', { key: 'budgetsMigrated', seeded: true });
+  return sortBudgets(migrated);
 }
 
 export async function loadPersistedData() {
@@ -231,6 +294,8 @@ export async function loadPersistedData() {
       DEFAULT_SETTINGS.recurringAmountTolerancePercent,
   };
 
+  const budgets = await ensureBudgetsMigrated(db, normalizedSettings, categories);
+
   const sortedRules = recurringRules.sort(
     (a, b) => new Date(a.nextRunAt).getTime() - new Date(b.nextRunAt).getTime(),
   );
@@ -273,6 +338,7 @@ export async function loadPersistedData() {
     transactions: recurringResult.transactions,
     categories,
     accounts,
+    budgets,
     settings: normalizedSettings,
     processedSmsKeys,
     extractionRules: extractionRules.sort((a, b) => a.priority - b.priority),
@@ -348,6 +414,18 @@ export async function deleteRecurringRule(id: string) {
   await db.delete('recurringRules', id);
 }
 
+export async function saveBudget(budget: Budget) {
+  const db = await getDb();
+  if (!hasBudgetsStore(db)) return;
+  await db.put('budgets', budget);
+}
+
+export async function deleteStoredBudget(id: string) {
+  const db = await getDb();
+  if (!hasBudgetsStore(db)) return;
+  await db.delete('budgets', id);
+}
+
 export type SpendtBackupV1 = {
   schemaVersion: 1;
   exportedAt: string;
@@ -359,13 +437,14 @@ export type SpendtBackupV1 = {
     transactions: Transaction[];
     extractionRules: ExtractionRule[];
     recurringRules: RecurringRule[];
+    budgets?: Budget[];
     meta: Array<{ key: string; seeded?: boolean; keys?: string[] }>;
   };
 };
 
 export async function exportFullDatabase(): Promise<SpendtBackupV1> {
   const db = await getDb();
-  const [settings, accounts, categories, transactions, extractionRules, recurringRules, meta] =
+  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, meta] =
     await Promise.all([
       db.get('settings', 'app'),
       db.getAll('accounts'),
@@ -379,6 +458,13 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
         }
       })(),
       db.getAll('recurringRules'),
+      (async () => {
+        try {
+          return hasBudgetsStore(db) ? await db.getAll('budgets') : [];
+        } catch {
+          return [];
+        }
+      })(),
       db.getAll('meta'),
     ]);
 
@@ -393,6 +479,7 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       transactions,
       extractionRules,
       recurringRules,
+      budgets,
       meta,
     },
   };
@@ -401,11 +488,18 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
 export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void> {
   const db = await getDb();
 
-  // Clear + re-import inside a single multi-store transaction.
   const storeNames: Array<
-    'transactions' | 'categories' | 'accounts' | 'settings' | 'meta' | 'extractionRules' | 'recurringRules'
+    | 'transactions'
+    | 'categories'
+    | 'accounts'
+    | 'settings'
+    | 'meta'
+    | 'extractionRules'
+    | 'recurringRules'
+    | 'budgets'
   > = ['transactions', 'categories', 'accounts', 'settings', 'meta', 'recurringRules'];
   if (hasExtractionRulesStore(db)) storeNames.push('extractionRules');
+  if (hasBudgetsStore(db)) storeNames.push('budgets');
 
   const tx = db.transaction(storeNames, 'readwrite');
   await Promise.all(storeNames.map((name) => tx.objectStore(name).clear()));
@@ -434,15 +528,26 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
       await tx.objectStore('extractionRules').put(r);
     }
   }
+  if (hasBudgetsStore(db)) {
+    for (const b of data.budgets ?? []) {
+      await tx.objectStore('budgets').put(b);
+    }
+  }
 
-  // Meta is last so seed flags/keys are preserved.
   for (const m of data.meta ?? []) {
     await tx.objectStore('meta').put(m);
   }
 
-  // Ensure the DB doesn't re-seed on next boot if backup omitted meta.
   if (!(data.meta ?? []).some((m) => m.key === 'seed')) {
     await tx.objectStore('meta').put({ key: 'seed', seeded: true });
+  }
+
+  // If backup included budgets (or empty array explicitly), skip re-migration.
+  if (hasBudgetsStore(db) && data.budgets != null) {
+    await tx.objectStore('meta').put({ key: 'budgetsMigrated', seeded: true });
+  } else if (hasBudgetsStore(db)) {
+    // Older backups: allow migration on next load.
+    await tx.objectStore('meta').delete('budgetsMigrated');
   }
 
   await tx.done;

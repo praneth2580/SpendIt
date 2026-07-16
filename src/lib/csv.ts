@@ -212,13 +212,17 @@ export function exportCategoriesCsv(categories: Category[]): string {
   return toCsv(headers, rows);
 }
 
-export function buildTransactionsImportPreview(args: {
-  csvText: string;
+export type NormalizedImportCandidate = TransactionImportPreview['toCreate'][number];
+
+/** Dedupe + missing catalog detection for already-normalized import rows. */
+export function buildPreviewFromNormalized(args: {
+  rows: NormalizedImportCandidate[];
   existingTransactions: Transaction[];
   existingAccounts: Account[];
   existingCategories: Category[];
+  /** Extra invalid rows already skipped by an adapter. */
+  skippedInvalid?: number;
 }): TransactionImportPreview {
-  const { rows } = parseCsv(args.csvText);
   const existingId = new Set(args.existingTransactions.map((t) => t.id));
 
   const categoryById = new Map(args.existingCategories.map((c) => [c.id, c.name]));
@@ -238,19 +242,91 @@ export function buildTransactionsImportPreview(args: {
     ),
   );
 
-  const missingAccountsSet = new Map<string, string>(); // normalized -> original
+  const missingAccountsSet = new Map<string, string>();
   const missingCategoriesSet = new Map<string, string>();
-
   const toCreate: TransactionImportPreview['toCreate'] = [];
   let skippedExisting = 0;
+  let skippedInvalid = args.skippedInvalid ?? 0;
+
+  const rememberMissingAccount = (name: string) => {
+    const normalized = name.trim().toLowerCase();
+    if (!normalized) return;
+    if (getByNameCaseInsensitive(args.existingAccounts, name)) return;
+    if (!missingAccountsSet.has(normalized)) missingAccountsSet.set(normalized, name.trim());
+  };
+  const rememberMissingCategory = (name: string) => {
+    const normalized = name.trim().toLowerCase();
+    if (!normalized) return;
+    if (getByNameCaseInsensitive(args.existingCategories, name)) return;
+    if (!missingCategoriesSet.has(normalized)) missingCategoriesSet.set(normalized, name.trim());
+  };
+
+  for (const candidate of args.rows) {
+    if (existingId.has(candidate.id)) {
+      skippedExisting += 1;
+      continue;
+    }
+
+    if (candidate.type === 'transfer') {
+      const from = candidate.fromAccountName?.trim() ?? '';
+      const to = candidate.toAccountName?.trim() ?? '';
+      if (!from || !to || from.toLowerCase() === to.toLowerCase()) {
+        skippedInvalid += 1;
+        continue;
+      }
+      rememberMissingAccount(from);
+      rememberMissingAccount(to);
+    } else {
+      const accountName = candidate.accountName?.trim() ?? '';
+      if (!accountName) {
+        skippedInvalid += 1;
+        continue;
+      }
+      rememberMissingAccount(accountName);
+      if (candidate.type === 'expense') {
+        const categoryName = candidate.categoryName?.trim() ?? '';
+        if (!categoryName) {
+          skippedInvalid += 1;
+          continue;
+        }
+        rememberMissingCategory(categoryName);
+      }
+    }
+
+    const dedupeKey = buildTransactionDedupeKey(candidate);
+    if (existingDedupe.has(dedupeKey)) {
+      skippedExisting += 1;
+      continue;
+    }
+
+    existingDedupe.add(dedupeKey);
+    toCreate.push(candidate);
+  }
+
+  toCreate.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  return {
+    toCreate,
+    skippedExisting,
+    skippedInvalid,
+    missingAccounts: [...missingAccountsSet.values()].sort((a, b) => a.localeCompare(b)),
+    missingCategories: [...missingCategoriesSet.values()].sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+/** Legacy SpendIt CSV path (also used by tests / direct callers). */
+export function buildTransactionsImportPreview(args: {
+  csvText: string;
+  existingTransactions: Transaction[];
+  existingAccounts: Account[];
+  existingCategories: Category[];
+}): TransactionImportPreview {
+  const { rows } = parseCsv(args.csvText);
+  const candidates: NormalizedImportCandidate[] = [];
   let skippedInvalid = 0;
 
   for (const row of rows) {
     const id = row.id?.trim() || crypto.randomUUID();
-    if (existingId.has(id)) {
-      skippedExisting += 1;
-      continue;
-    }
 
     const createdAt = row.createdat?.trim() || row.date?.trim() || row.timestamp?.trim() || '';
     const createdAtIso = createdAt ? new Date(createdAt).toISOString() : '';
@@ -276,7 +352,9 @@ export function buildTransactionsImportPreview(args: {
       continue;
     }
 
-    const icon = (row.icon ?? '').trim() || (type === 'transfer' ? 'swap_horiz' : type === 'income' ? 'arrow_downward' : 'payments');
+    const icon =
+      (row.icon ?? '').trim() ||
+      (type === 'transfer' ? 'swap_horiz' : type === 'income' ? 'arrow_downward' : 'payments');
     const iconColor =
       row.iconcolor === 'primary' || row.iconcolor === 'secondary' || row.iconcolor === 'tertiary'
         ? row.iconcolor
@@ -307,29 +385,7 @@ export function buildTransactionsImportPreview(args: {
       }
     }
 
-    // Track missing catalog items by name.
-    const rememberMissingAccount = (name: string) => {
-      const normalized = name.trim().toLowerCase();
-      if (!normalized) return;
-      if (getByNameCaseInsensitive(args.existingAccounts, name)) return;
-      if (!missingAccountsSet.has(normalized)) missingAccountsSet.set(normalized, name.trim());
-    };
-    const rememberMissingCategory = (name: string) => {
-      const normalized = name.trim().toLowerCase();
-      if (!normalized) return;
-      if (getByNameCaseInsensitive(args.existingCategories, name)) return;
-      if (!missingCategoriesSet.has(normalized)) missingCategoriesSet.set(normalized, name.trim());
-    };
-
-    if (type === 'transfer') {
-      rememberMissingAccount(fromAccountName);
-      rememberMissingAccount(toAccountName);
-    } else {
-      rememberMissingAccount(accountName);
-      if (type === 'expense') rememberMissingCategory(categoryName);
-    }
-
-    const candidate = {
+    candidates.push({
       id,
       createdAt: createdAtIso,
       type,
@@ -342,27 +398,15 @@ export function buildTransactionsImportPreview(args: {
       fromAccountName: type === 'transfer' ? fromAccountName : undefined,
       toAccountName: type === 'transfer' ? toAccountName : undefined,
       recurringRuleId: row.recurringruleid?.trim() || undefined,
-    } satisfies TransactionImportPreview['toCreate'][number];
-
-    const dedupeKey = buildTransactionDedupeKey(candidate);
-    if (existingDedupe.has(dedupeKey)) {
-      skippedExisting += 1;
-      continue;
-    }
-
-    existingDedupe.add(dedupeKey);
-    toCreate.push(candidate);
+    });
   }
 
-  // Keep deterministic ordering (oldest first) for stable imports.
-  toCreate.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-
-  return {
-    toCreate,
-    skippedExisting,
+  return buildPreviewFromNormalized({
+    rows: candidates,
+    existingTransactions: args.existingTransactions,
+    existingAccounts: args.existingAccounts,
+    existingCategories: args.existingCategories,
     skippedInvalid,
-    missingAccounts: [...missingAccountsSet.values()].sort((a, b) => a.localeCompare(b)),
-    missingCategories: [...missingCategoriesSet.values()].sort((a, b) => a.localeCompare(b)),
-  };
+  });
 }
 

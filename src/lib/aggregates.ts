@@ -1,4 +1,4 @@
-import type { Account, Category, Transaction } from '../store/types';
+import type { Account, Budget, Category, Transaction } from '../store/types';
 
 function isCurrentMonth(isoDate: string, referenceDate: Date): boolean {
   const date = new Date(isoDate);
@@ -183,4 +183,158 @@ export function computeTotalNetWorthFromAccounts(accounts: Account[]): number {
 
 export function getAccountMap(accounts: Account[]) {
   return new Map(accounts.map((account) => [account.id, account]));
+}
+
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return startOfLocalDay(next);
+}
+
+function parseAnchorDate(ymd: string, fallback: Date): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) return startOfLocalDay(fallback);
+  const dt = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(dt.getTime()) ? startOfLocalDay(fallback) : startOfLocalDay(dt);
+}
+
+/** Inclusive start, exclusive end for the budget period containing `now`. */
+export function getBudgetWindow(
+  budget: Budget,
+  now = new Date(),
+): { start: Date; end: Date } {
+  const ref = startOfLocalDay(now);
+  const anchor = parseAnchorDate(budget.anchorDate, ref);
+
+  switch (budget.period) {
+    case 'weekly': {
+      const offset = (ref.getDay() - anchor.getDay() + 7) % 7;
+      const start = addLocalDays(ref, -offset);
+      return { start, end: addLocalDays(start, 7) };
+    }
+    case 'biweekly': {
+      const msPerDay = 24 * 60 * 60 * 1000;
+      const daysSince = Math.floor((ref.getTime() - anchor.getTime()) / msPerDay);
+      const periodIndex = Math.floor(daysSince / 14);
+      const start = addLocalDays(anchor, periodIndex * 14);
+      return { start, end: addLocalDays(start, 14) };
+    }
+    case 'monthly': {
+      const start = new Date(ref.getFullYear(), ref.getMonth(), 1);
+      const end = new Date(ref.getFullYear(), ref.getMonth() + 1, 1);
+      return { start, end };
+    }
+    case 'quarterly': {
+      const quarter = Math.floor(ref.getMonth() / 3);
+      const start = new Date(ref.getFullYear(), quarter * 3, 1);
+      const end = new Date(ref.getFullYear(), quarter * 3 + 3, 1);
+      return { start, end };
+    }
+    case 'yearly': {
+      const start = new Date(ref.getFullYear(), 0, 1);
+      const end = new Date(ref.getFullYear() + 1, 0, 1);
+      return { start, end };
+    }
+    case 'custom': {
+      const days = Math.max(1, Math.floor(budget.customDays ?? 30));
+      const msPerDay = 24 * 60 * 60 * 1000;
+      const daysSince = Math.floor((ref.getTime() - anchor.getTime()) / msPerDay);
+      const periodIndex = Math.floor(daysSince / days);
+      const start = addLocalDays(anchor, periodIndex * days);
+      return { start, end: addLocalDays(start, days) };
+    }
+    default:
+      return {
+        start: new Date(ref.getFullYear(), ref.getMonth(), 1),
+        end: new Date(ref.getFullYear(), ref.getMonth() + 1, 1),
+      };
+  }
+}
+
+export function transactionMatchesBudget(transaction: Transaction, budget: Budget): boolean {
+  const includeTypes: Array<'expense' | 'transfer'> = budget.includeTypes?.length
+    ? budget.includeTypes
+    : ['expense'];
+  if (transaction.type !== 'expense' && transaction.type !== 'transfer') {
+    return false;
+  }
+  if (!includeTypes.includes(transaction.type)) {
+    return false;
+  }
+
+  if (budget.categoryIds?.length) {
+    if (
+      transaction.type !== 'expense' ||
+      !transaction.categoryId ||
+      !budget.categoryIds.includes(transaction.categoryId)
+    ) {
+      return false;
+    }
+  }
+
+  if (budget.accountIds?.length) {
+    const accountId =
+      transaction.type === 'transfer' ? transaction.fromAccountId : transaction.accountId;
+    if (!accountId || !budget.accountIds.includes(accountId)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function computeBudgetSpent(
+  budget: Budget,
+  transactions: Transaction[],
+  referenceDate = new Date(),
+): number {
+  const { start, end } = getBudgetWindow(budget, referenceDate);
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+
+  return transactions
+    .filter((transaction) => {
+      if (!transactionMatchesBudget(transaction, budget)) return false;
+      const t = new Date(transaction.createdAt).getTime();
+      return t >= startMs && t < endMs;
+    })
+    .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0);
+}
+
+/** Unfiltered monthly budget used for legacy dashboard / settings sync. */
+export function findOverallMonthlyBudget(budgets: Budget[]): Budget | undefined {
+  return budgets.find(
+    (budget) =>
+      budget.active &&
+      budget.period === 'monthly' &&
+      (!budget.categoryIds || budget.categoryIds.length === 0) &&
+      (!budget.accountIds || budget.accountIds.length === 0),
+  );
+}
+
+export function resolveMonthlyBudgetAmount(budgets: Budget[], settingsMonthly: number): number {
+  return findOverallMonthlyBudget(budgets)?.amount ?? settingsMonthly;
+}
+
+export function budgetPeriodLabel(budget: Budget): string {
+  switch (budget.period) {
+    case 'weekly':
+      return 'Weekly';
+    case 'biweekly':
+      return 'Every 2 weeks';
+    case 'monthly':
+      return 'Monthly';
+    case 'quarterly':
+      return 'Quarterly';
+    case 'yearly':
+      return 'Yearly';
+    case 'custom':
+      return `${Math.max(1, budget.customDays ?? 30)} days`;
+    default:
+      return 'Period';
+  }
 }

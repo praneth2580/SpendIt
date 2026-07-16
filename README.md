@@ -1,25 +1,43 @@
 # Spendt
 
-Fast, minimalist personal finance tracking. Log expenses and income, watch monthly budgets, and review spending insights — all stored locally in your browser or on-device.
+Fast, minimalist personal finance tracking. Log expenses and income, automate UPI SMS imports on Android, set flexible budgets, and review spending insights — all stored locally in your browser or on-device.
 
-**Live demo:** [praneth2580.github.io/SpendIt](https://praneth2580.github.io/SpendIt)
+**Live demo:** [praneth2580.github.io/SpendIt](https://praneth2580.github.io/SpendIt)  
+**Product overview:** [/landing](https://praneth2580.github.io/SpendIt/landing) (marketing page with full feature breakdown)
 
 ## Features
 
-- **Dashboard** — net worth, monthly budget progress, category breakdown, recent transactions
-- **Transactions** — searchable history of income and expenses
-- **Insights** — monthly income, net savings, spending vs. last month, top categories
-- **Quick add** — fast expense/income entry; supports PWA shortcuts and share-target prefill
-- **Categories & accounts** — manage budgets, icons, and balances from Settings
+### Daily use
+
+- **Dashboard** — net worth, monthly budget progress, category breakdown, active budget cards, recent transactions
+- **Transactions** — searchable history of income, expenses, and transfers; filters by category, account, date, and type
+- **Transaction detail** — edit amount, merchant, date, category, and accounts after the fact
+- **Insights** — monthly income, net savings, spending vs. last month, top categories, budget usage
+- **Quick add** — fast expense/income/transfer entry; supports PWA shortcuts, share-target prefill, and deep links
+
+### Budgets & organization
+
+- **Multi-budget rules** — weekly, biweekly, monthly, quarterly, yearly, or custom-day limits; scope by category and account; optional rollover and transfer inclusion
+- **Categories & accounts** — icons, colors, per-category monthly budgets, and starting balances from Settings
+- **Recurring payments** — daily, weekly, or monthly rules that auto-generate transactions when due (on app open)
+
+### Import, export & backup
+
+- **CSV tools** — import from Ivy Wallet, Cashew, or Spendt exports (auto-detect); export transactions, accounts, and categories
+- **Full backup & restore** — export the entire local database to JSON and restore on another device (replace-all)
+
+### Platform
+
 - **Themes** — dark, light, or system preference
 - **PWA** — installable, offline-capable, auto-updating service worker
 - **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply)
+- **Automation** — deep links for Quick Add (e.g. MacroDroid / Tasker); query params for amount, merchant, category, account, and type
 
 ## Tech stack
 
 | Layer | Tools |
 | --- | --- |
-| UI | React 19, TypeScript, Tailwind CSS, Lucide icons |
+| UI | React 19, TypeScript, Tailwind CSS, Material Symbols |
 | Build | Vite 8, `vite-plugin-pwa` |
 | State | Redux Toolkit |
 | Storage | IndexedDB via `idb` (no backend required) |
@@ -39,6 +57,9 @@ npm run dev
 ```
 
 Open the URL Vite prints (typically `http://localhost:5173`).
+
+- App home: `http://localhost:5173/`
+- Landing page: `http://localhost:5173/landing`
 
 ### Production build
 
@@ -94,17 +115,18 @@ Requires Xcode and CocoaPods on macOS.
 
 ### SMS import (Android only)
 
-In **Settings**, enable SMS auto-import and grant the SMS permission. Parsed messages can open a confirmation sheet or save automatically, depending on import mode. Customize parsing in **Settings → Extraction rules** (sender/body patterns, default category/account, note templates).
+In **Settings**, enable SMS auto-import and grant the SMS permission. Parsed messages can open a confirmation sheet or save automatically, depending on import mode. Customize parsing in **Settings → Extraction rules** (sender/body patterns, default category/account, note templates). Pre-built templates cover common Indian bank and UPI SMS formats.
 
 ## Project structure
 
 ```
 src/
-  pages/           # Dashboard, Transactions, Stats, Settings, Quick add
+  pages/           # Dashboard, Transactions, Stats, Settings, Landing, Quick add
   components/      # Layout, nav, forms, finance cards, PWA banner
   store/           # Redux slice and types
-  lib/             # IndexedDB, aggregates, theme, UPI/SMS helpers
-  hooks/           # Theme, native back button, UPI SMS listener
+  lib/             # IndexedDB, aggregates, budgets, theme, UPI/SMS helpers
+  lib/importers/   # CSV adapters (Spendt, Ivy Wallet, Cashew)
+  hooks/           # Theme, native back button, UPI SMS listener, recurring background
   plugins/upi-sms/ # Capacitor plugin (web stub + native bridge)
 android/           # Capacitor Android project + UpiSms Java plugin
 scripts/           # cap.sh, android-cli.sh, prepare-gh-pages.mjs
@@ -115,16 +137,34 @@ stitch_screens/    # Design references (HTML/PNG)
 
 | Path | Screen |
 | --- | --- |
+| `/landing` | Product landing page (standalone, no app chrome) |
 | `/` | Dashboard |
 | `/transactions` | Transaction list |
+| `/transactions/:id` | Transaction detail / edit |
 | `/stats` | Insights |
 | `/add`, `/add-expense` | Quick add sheet |
 | `/settings` | Preferences, categories, accounts |
+| `/settings/budgets` | Multi-budget rules |
+| `/settings/recurring` | Recurring payment rules |
 | `/settings/extraction-rules` | SMS parsing rules (Android) |
+| `/settings/csv` | CSV import & export |
+| `/settings/backup` | Full JSON backup & restore |
+
+### Deep links (Quick Add)
+
+Prefill or automate entry via query parameters:
+
+```
+/add?amount=500&type=expense&merchant=Zomato&categoryId=food&accountId=checking
+```
+
+Supported params include `amount`, `type` (`expense` \| `income` \| `transfer`), `merchant` / `note`, `categoryId`, `accountId`, `fromAccountId`, and `toAccountId`.
 
 ## Data & privacy
 
-All financial data lives in **IndexedDB** on the device. Nothing is sent to a server by default. Clearing app data in Settings wipes the local database and re-seeds demo content.
+All financial data lives in **IndexedDB** on the device. Nothing is sent to a server by default. Export CSV or JSON backups anytime. Clearing app data in Settings wipes the local database and re-seeds default content.
+
+Supported currencies: **USD**, **EUR**, **GBP**, **INR**.
 
 ## License
 

@@ -1,0 +1,1 @@
+import{t as e}from"./preload-helper-LL_oZObX.js";import{r as t}from"./dist-CQS6rvaI.js";var n=t(`SpendtBackground`,{web:()=>e(()=>import(`./web-KxvEmsU0.js`).then(e=>new e.SpendtBackgroundWeb),[])});export{n as SpendtBackground};

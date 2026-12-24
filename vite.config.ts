@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'new_logo.png',
+          'logo.svg',
           'favicon-32.png',
           'icon-192.png',
           'icon-512.png',

@@ -1,10 +1,10 @@
 import clsx from 'clsx';
 
-const LOGO_SRC = `${import.meta.env.BASE_URL}new_logo.png`;
+const LOGO_SRC = `${import.meta.env.BASE_URL}logo.svg`;
 
 type LogoProps = {
   size?: 'sm' | 'md' | 'lg';
-  /** Optional line beside the mark (e.g. page title). Brand name is in the image. */
+  /** Optional line beside the mark (e.g. page title). */
   subtitle?: string;
   className?: string;
 };
@@ -23,7 +23,7 @@ export default function Logo({ size = 'sm', subtitle, className }: LogoProps) {
         alt="SpendIt"
         width={size === 'lg' ? 112 : size === 'md' ? 56 : 40}
         height={size === 'lg' ? 112 : size === 'md' ? 56 : 40}
-        className={clsx(sizeClasses[size], 'shrink-0 rounded-2xl object-cover')}
+        className={clsx(sizeClasses[size], 'shrink-0 rounded-2xl')}
         decoding="async"
       />
 

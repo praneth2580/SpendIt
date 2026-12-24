@@ -271,7 +271,7 @@ export default function Settings() {
         <p className="text-muted text-[13px]">
           Track who sent you money and who received it, including their other names.
         </p>
-        <Button to="/settings/people" variant="secondary" fullWidth className="mt-4">
+        <Button to="/people" variant="secondary" fullWidth className="mt-4">
           <span className="material-symbols-outlined text-[18px]">group</span>
           Manage people
         </Button>

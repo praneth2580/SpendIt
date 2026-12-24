@@ -8,6 +8,7 @@ function getPageTitle(pathname: string): string {
   if (pathname === '/') return 'Overview';
   if (pathname.startsWith('/transactions/')) return 'Transaction';
   if (pathname.startsWith('/transactions')) return 'Transactions';
+  if (pathname.startsWith('/people')) return 'People';
   if (pathname.startsWith('/stats')) return 'Insights';
   if (pathname.startsWith('/settings')) return 'Settings';
   if (pathname.startsWith('/add')) return 'Add';
@@ -17,6 +18,7 @@ function getPageTitle(pathname: string): string {
 const navItems = [
   { to: '/', label: 'Home', icon: 'space_dashboard' },
   { to: '/transactions', label: 'Activity', icon: 'receipt_long' },
+  { to: '/people', label: 'People', icon: 'group' },
   { to: '/stats', label: 'Insights', icon: 'insights' },
   { to: '/add', label: 'Add', icon: 'add_circle' },
 ];
@@ -62,6 +64,13 @@ export default function TopAppBar() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          <NavLink
+            to="/people"
+            className="md:hidden h-10 w-10 rounded-2xl border border-border bg-surface-2 hover:bg-elevated transition-colors flex items-center justify-center"
+            aria-label="People"
+          >
+            <span className="material-symbols-outlined text-[20px] text-muted">group</span>
+          </NavLink>
           <button
             type="button"
             onClick={toggleTheme}

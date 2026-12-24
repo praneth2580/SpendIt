@@ -1,4 +1,4 @@
-import type { Person, TransactionType } from '../store/types';
+import type { Person, Transaction, TransactionType } from '../store/types';
 
 function normalize(value: string) {
   return value.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -37,4 +37,20 @@ export function sortPeople(people: Person[]): Person[] {
 
 export function personRoleLabel(type: TransactionType): string {
   return type === 'income' ? 'Sent by' : 'Received by';
+}
+
+export type PersonTotals = { count: number; received: number; paid: number };
+
+/** Money that actually moved: `received` from the person, `paid` to them. */
+export function getPersonTotals(transactions: Transaction[]): Map<string, PersonTotals> {
+  const totals = new Map<string, PersonTotals>();
+  for (const tx of transactions) {
+    if (!tx.personId || tx.type === 'transfer') continue;
+    const current = totals.get(tx.personId) ?? { count: 0, received: 0, paid: 0 };
+    current.count += 1;
+    if (tx.type === 'income') current.received += Math.abs(tx.amount);
+    else current.paid += Math.abs(tx.amount);
+    totals.set(tx.personId, current);
+  }
+  return totals;
 }

@@ -146,7 +146,8 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/stats` | Insights |
 | `/add`, `/add-expense` | Quick add sheet |
 | `/settings` | Preferences, categories, accounts |
-| `/settings/people` | People and their other names |
+| `/people` | People list, add person |
+| `/people/:id` | One person’s totals, history, edit |
 | `/settings/budgets` | Multi-budget rules |
 | `/settings/recurring` | Recurring payment rules |
 | `/settings/extraction-rules` | SMS parsing rules (Android) |

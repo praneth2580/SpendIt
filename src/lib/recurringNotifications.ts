@@ -30,9 +30,12 @@ function needsUserApproval(settings: AppSettings): boolean {
   return mode === 'smart' || mode === 'confirm';
 }
 
-async function getLocalNotifications() {
-  const { LocalNotifications } = await import('@capacitor/local-notifications');
-  return LocalNotifications;
+/**
+ * Resolves to the module, never the plugin itself: Capacitor plugins answer to any method
+ * name, so a promise resolving to one treats it as another promise and waits forever.
+ */
+function loadLocalNotifications() {
+  return import('@capacitor/local-notifications');
 }
 
 export async function ensureRecurringNotificationPermission(): Promise<boolean> {
@@ -48,7 +51,7 @@ export async function ensureRecurringNotificationPermission(): Promise<boolean> 
   }
 
   try {
-    const LocalNotifications = await getLocalNotifications();
+    const { LocalNotifications } = await loadLocalNotifications();
     const status = await LocalNotifications.checkPermissions();
     if (status.display === 'granted') return true;
     const requested = await LocalNotifications.requestPermissions();
@@ -61,7 +64,7 @@ export async function ensureRecurringNotificationPermission(): Promise<boolean> 
 
 async function ensureChannel() {
   if (!isNative) return;
-  const LocalNotifications = await getLocalNotifications();
+  const { LocalNotifications } = await loadLocalNotifications();
   await LocalNotifications.createChannel({
     id: CHANNEL_ID,
     name: 'Recurring payments',
@@ -76,7 +79,7 @@ async function ensureChannel() {
 async function cancelRecurringNotifications() {
   if (!isNative) return;
   try {
-    const LocalNotifications = await getLocalNotifications();
+    const { LocalNotifications } = await loadLocalNotifications();
     const pending = await LocalNotifications.getPending();
     const recurring = pending.notifications.filter(
       (n) =>
@@ -142,7 +145,7 @@ export async function syncRecurringNotifications(input: {
 
   await cancelRecurringNotifications();
 
-  const LocalNotifications = await getLocalNotifications();
+  const { LocalNotifications } = await loadLocalNotifications();
   const notifications: Array<{
     id: number;
     title: string;
@@ -221,7 +224,7 @@ export function registerRecurringNotificationHandlers(
 
   void (async () => {
     try {
-      const LocalNotifications = await getLocalNotifications();
+      const { LocalNotifications } = await loadLocalNotifications();
       const received = await LocalNotifications.addListener(
         'localNotificationReceived',
         (notification) => {

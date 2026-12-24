@@ -4,10 +4,25 @@
     <string name="title_activity_main">SpendIt</string>
     <string name="package_name">com.spendt.app</string>
     <string name="custom_url_scheme">com.spendt.app</string>
-    <string name="widget_name">SpendIt Quick Add</string>
-    <string name="widget_title">Quick add</string>
-    <string name="widget_description">Add expense, income, or transfer in one tap</string>
+    <string name="widget_name">Quick add</string>
+    <string name="widget_description">Add an expense, income or transfer</string>
     <string name="widget_expense">Expense</string>
     <string name="widget_income">Income</string>
     <string name="widget_transfer">Transfer</string>
+    <string name="budget_widget_name">Left to spend</string>
+    <string name="budget_widget_description">How much you can spend per day this month</string>
+    <string name="budget_today_title">You can spend</string>
+    <string name="budget_per_day">%1$s a day</string>
+    <string name="budget_over_title">Over budget by</string>
+    <string name="budget_spent_title">You’ve spent</string>
+    <string name="budget_this_month">this month</string>
+    <string name="budget_of_limit">%1$s of %2$s</string>
+    <string name="budget_open_app">Open SpendIt to see your budget</string>
+    <string name="budget_preview_amount">₹850 a day</string>
+    <string name="budget_preview_detail">₹10,200 left for 12 days</string>
+    <string name="budget_add">Add expense</string>
+    <plurals name="budget_left_for_days">
+        <item quantity="one">%1$s left for %2$d day</item>
+        <item quantity="other">%1$s left for %2$d days</item>
+    </plurals>
 </resources>

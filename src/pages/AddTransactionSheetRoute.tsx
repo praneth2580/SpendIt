@@ -1,9 +1,10 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
 import QuickAddExpense from './QuickAddExpense';
 
 export default function AddTransactionSheetRoute() {
   const navigate = useNavigate();
+  const { key } = useLocation();
 
   const close = () => {
     // If the user came from somewhere else, go back; otherwise go home.
@@ -12,11 +13,8 @@ export default function AddTransactionSheetRoute() {
   };
 
   return (
-    <BottomSheet open title="Add transaction" onClose={close}>
-      <div className="px-4 pb-4">
-        <QuickAddExpense embedded onDone={close} />
-      </div>
+    <BottomSheet open hideHeader title="Add transaction" onClose={close}>
+      <QuickAddExpense key={key} onClose={close} />
     </BottomSheet>
   );
 }
-

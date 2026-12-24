@@ -9,6 +9,10 @@ export class SpendtBackgroundWeb implements SpendtBackgroundPlugin {
     // no-op on web
   }
 
+  async syncBudgetWidget(): Promise<void> {
+    // no-op on web
+  }
+
   async openExactAlarmSettings(): Promise<void> {
     // no-op on web
   }

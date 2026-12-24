@@ -1,17 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isNative } from '../lib/capacitor';
 import { refreshRecurring } from '../store/appSlice';
 import { store } from '../store';
 
+/** "com.spendt.app://app/add?type=expense" becomes "/add?type=expense". */
 function toAppPath(url: string): string | null {
-  try {
-    const u = new URL(url);
-    const path = u.pathname || '/';
-    return `${path}${u.search ?? ''}`;
-  } catch {
-    return null;
-  }
+  // Not `new URL()`: older Android WebViews treat the host of a custom scheme as part of the path.
+  const match = /^[a-z][\w+.-]*:\/\/[^/?#]*([^#]*)/i.exec(url);
+  if (!match) return null;
+  const path = match[1]!;
+  return path.startsWith('/') ? path : `/${path}`;
 }
 
 function hasRecurringQuery(path: string): boolean {
@@ -45,10 +44,27 @@ async function prepareRecurringDeepLink(path: string): Promise<void> {
 
 export default function NativeDeepLinks() {
   const navigate = useNavigate();
+  // `navigate` changes with every page. Listening again each time would miss links in between
+  // and open the launch link again.
+  const navigateRef = useRef(navigate);
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
 
   useEffect(() => {
     if (!isNative) return;
     let remove: (() => void) | null = null;
+    let stopped = false;
+
+    const open = async (url: string) => {
+      const path = toAppPath(url);
+      if (!path) return;
+      await prepareRecurringDeepLink(path);
+      // A cold start reports the same link twice. Opening it twice would leave a second add
+      // screen behind the first, so closing or saving would seem to do nothing.
+      if (`${window.location.pathname}${window.location.search}` === path) return;
+      navigateRef.current(path, { replace: window.location.pathname.startsWith('/add') });
+    };
 
     const run = async () => {
       const { App } = await import('@capacitor/app');
@@ -56,29 +72,24 @@ export default function NativeDeepLinks() {
       // Handle cold-start URL (widget / external deep link).
       try {
         const launch = await App.getLaunchUrl();
-        const url = launch?.url;
-        if (url) {
-          const path = toAppPath(url);
-          if (path) {
-            await prepareRecurringDeepLink(path);
-            navigate(path);
-          }
-        }
+        if (launch?.url) await open(launch.url);
       } catch {
         // ignore
       }
 
       const listener = await App.addListener('appUrlOpen', (event) => {
-        const path = toAppPath(event.url);
-        if (!path) return;
-        void prepareRecurringDeepLink(path).then(() => navigate(path));
+        void open(event.url);
       });
-      remove = () => listener.remove();
+      remove = () => void listener.remove();
+      if (stopped) remove();
     };
 
     void run();
-    return () => remove?.();
-  }, [navigate]);
+    return () => {
+      stopped = true;
+      remove?.();
+    };
+  }, []);
 
   return null;
 }

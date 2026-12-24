@@ -1,15 +1,18 @@
 import { Outlet } from 'react-router-dom';
 import { useRecurringBackground } from '../hooks/useRecurringBackground';
+import { useBudgetWidget } from '../hooks/useBudgetWidget';
 import { useUpiSmsListener } from '../hooks/useUpiSmsListener';
 import TopAppBar from './TopAppBar';
 import BottomNavBar from './BottomNavBar';
 import UpiImportSheet from './UpiImportSheet';
 import RecurringImportSheet from './RecurringImportSheet';
+import SavedToast from './SavedToast';
 import PwaUpdateBanner from './PwaUpdateBanner';
 
 export default function Layout() {
   useUpiSmsListener();
   useRecurringBackground();
+  useBudgetWidget();
 
   return (
     <div className="relative min-h-screen bg-app text-fg">
@@ -22,6 +25,7 @@ export default function Layout() {
       <BottomNavBar />
       <UpiImportSheet />
       <RecurringImportSheet />
+      <SavedToast />
       <PwaUpdateBanner />
     </div>
   );

@@ -43,4 +43,17 @@ public class SpendtBackgroundPlugin extends Plugin {
         SpendtPrefs.saveSmsSettings(getContext(), autoImport, mode);
         call.resolve();
     }
+
+    @PluginMethod
+    public void syncBudgetWidget(PluginCall call) {
+        SpendtPrefs.saveBudget(
+            getContext(),
+            call.getData().optDouble("limit", 0),
+            call.getData().optDouble("spent", 0),
+            call.getString("month", ""),
+            call.getString("symbol", "")
+        );
+        BudgetWidget.refreshAll(getContext());
+        call.resolve();
+    }
 }

@@ -2,6 +2,7 @@ package com.spendt.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Calendar;
 
 public final class SpendtPrefs {
 
@@ -11,6 +12,11 @@ public final class SpendtPrefs {
     private static final String KEY_SMS_AUTO = "sms_auto_import";
     private static final String KEY_SMS_MODE = "sms_import_mode";
     private static final String KEY_RECURRING_NOTIFIED_PREFIX = "recurring_notified_";
+
+    private static final String KEY_BUDGET_LIMIT = "budget_limit";
+    private static final String KEY_BUDGET_SPENT = "budget_spent";
+    private static final String KEY_BUDGET_MONTH = "budget_month";
+    private static final String KEY_BUDGET_SYMBOL = "budget_symbol";
 
     private SpendtPrefs() {}
 
@@ -56,5 +62,32 @@ public final class SpendtPrefs {
     public static long getRecurringLastNotified(Context context, String ruleId) {
         if (ruleId == null || ruleId.isEmpty()) return 0L;
         return prefs(context).getLong(KEY_RECURRING_NOTIFIED_PREFIX + ruleId, 0L);
+    }
+
+    public static void saveBudget(Context context, double limit, double spent, String month, String symbol) {
+        prefs(context).edit()
+            .putString(KEY_BUDGET_LIMIT, Double.toString(limit))
+            .putString(KEY_BUDGET_SPENT, Double.toString(spent))
+            .putString(KEY_BUDGET_MONTH, month)
+            .putString(KEY_BUDGET_SYMBOL, symbol)
+            .apply();
+    }
+
+    public static boolean hasBudget(Context context) {
+        return prefs(context).contains(KEY_BUDGET_MONTH);
+    }
+
+    public static BudgetSnapshot getBudget(Context context, Calendar today) {
+        SharedPreferences prefs = prefs(context);
+        return BudgetSnapshot.forDay(
+            Double.parseDouble(prefs.getString(KEY_BUDGET_LIMIT, "0")),
+            Double.parseDouble(prefs.getString(KEY_BUDGET_SPENT, "0")),
+            prefs.getString(KEY_BUDGET_MONTH, ""),
+            today
+        );
+    }
+
+    public static String getBudgetSymbol(Context context) {
+        return prefs(context).getString(KEY_BUDGET_SYMBOL, "");
     }
 }

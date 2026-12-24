@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
-  evaluateAmount,
   formatAmountValue,
   formatExpression,
   isCalculation,
-  pressCalcKey,
   readSplit,
   toggleSplit,
   type CalcKey,
 } from '../lib/calc';
+import { useAmountKeys } from '../hooks/useAmountKeys';
 import Button from './ui/Button';
 
 type KeyDef = { key: CalcKey; label: string; icon?: string; kind: 'digit' | 'operator' | 'tool' };
@@ -43,16 +41,6 @@ const SPOKEN: Partial<Record<CalcKey, string>> = {
   equals: 'Equals',
 };
 
-const KEYBOARD: Record<string, CalcKey> = {
-  Backspace: 'back',
-  Delete: 'clear',
-  '=': 'equals',
-  ',': '.',
-  x: '*',
-  '(': 'brackets',
-  ')': 'brackets',
-};
-
 const SPLITS = [2, 3, 4, 5];
 
 type AmountCalculatorProps = {
@@ -70,12 +58,13 @@ export default function AmountCalculator({
   doneLabel,
   currencySymbol,
 }: AmountCalculatorProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  // An amount that was already there is replaced by the next digit, like selected text.
-  const [replaceNext, setReplaceNext] = useState(() => value !== '' && !isCalculation(value));
-
-  const result = evaluateAmount(value);
-  const canFinish = result.ok && result.value > 0;
+  const { rootRef, result, hasAmount, press, replaceNext, setReplaceNext } = useAmountKeys({
+    value,
+    onChange,
+    onEnter: () => {
+      if (hasAmount) onDone();
+    },
+  });
   const calculating = isCalculation(value);
   const split = readSplit(value);
   const amountText = !calculating
@@ -83,45 +72,6 @@ export default function AmountCalculator({
     : result.ok
       ? formatAmountValue(result.value)
       : '—';
-
-  const press = useCallback(
-    (key: CalcKey) => {
-      const startOver = replaceNext && (/^\d$/.test(key) || key === '.');
-      onChange(pressCalcKey(startOver ? '' : value, key));
-      setReplaceNext(key === 'equals' && canFinish);
-    },
-    [canFinish, onChange, replaceNext, value],
-  );
-
-  useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement;
-      if (target.closest('input, textarea, select')) return;
-
-      if (event.key === 'Enter') {
-        // Enter still presses a button reached with Tab.
-        if (target !== rootRef.current && target.closest('button, a')) return;
-        event.preventDefault();
-        if (canFinish) onDone();
-        return;
-      }
-
-      const key = /^[\d.+\-*/%]$/.test(event.key)
-        ? (event.key as CalcKey)
-        : KEYBOARD[event.key];
-      if (!key) return;
-      event.preventDefault();
-      rootRef.current?.focus({ preventScroll: true });
-      press(key);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [canFinish, onDone, press]);
 
   return (
     <div
@@ -169,7 +119,7 @@ export default function AmountCalculator({
               type="button"
               aria-label={`Split between ${people} people`}
               aria-pressed={active}
-              disabled={!canFinish}
+              disabled={!hasAmount}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 onChange(toggleSplit(value, people));
@@ -210,7 +160,7 @@ export default function AmountCalculator({
         ))}
       </div>
 
-      <Button size="lg" fullWidth disabled={!canFinish} onClick={onDone}>
+      <Button size="lg" fullWidth disabled={!hasAmount} onClick={onDone}>
         {doneLabel}
       </Button>
     </div>

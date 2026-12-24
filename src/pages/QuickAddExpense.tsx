@@ -1,21 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { v4 as uuidv4 } from 'uuid';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { addTransaction } from '../store/appSlice';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { fromDatetimeLocalValue, getCurrencySymbol, toDatetimeLocalValue } from '../lib/format';
-import { findCategoryForNote, sortByUse } from '../lib/usage';
+import { useSearchParams } from 'react-router-dom';
 import {
-  evaluateAmount,
-  formatAmountValue,
-  formatExpression,
-  isCalculation,
-} from '../lib/calc';
-import AmountCalculator from '../components/AmountCalculator';
+  formatCurrency,
+  fromDatetimeLocalValue,
+  getCurrencySymbol,
+  toDatetimeLocalValue,
+} from '../lib/format';
+import { findCategoryForNote, getRepeats, sortByUse, type Repeat } from '../lib/usage';
+import { evaluateAmount, formatAmountValue, formatExpression, isCalculation } from '../lib/calc';
+import { announceSaved } from '../lib/savedToast';
+import { useAmountKeys } from '../hooks/useAmountKeys';
+import AmountPad from '../components/AmountPad';
 import BottomSheet from '../components/BottomSheet';
 import { resolveRefundDrafts, type RefundLinkDraft } from '../lib/refunds';
 import PaymentMethodPicker from '../components/PaymentMethodPicker';
-import { parsePaymentMethod, parseRefundKind, paymentRoleLabel, refundKindName } from '../lib/payment';
+import {
+  parsePaymentMethod,
+  parseRefundKind,
+  paymentMethodName,
+  paymentRoleLabel,
+  refundKindName,
+} from '../lib/payment';
 import PersonPicker from '../components/PersonPicker';
 import RefundLinksEditor from '../components/RefundLinksEditor';
 import { personRoleLabel } from '../lib/people';
@@ -24,19 +33,20 @@ import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import Button from '../components/ui/Button';
 
+/** What the lower half of the screen is showing. */
+type Panel = 'pad' | 'name' | 'account' | 'date' | 'person' | 'method' | 'refund';
+
+const TYPES = ['expense', 'income', 'transfer'] as const;
+
 type QuickAddExpenseProps = {
-  embedded?: boolean;
-  onDone?: () => void;
+  onClose: () => void;
 };
 
-export default function QuickAddExpense({ embedded = false, onDone }: QuickAddExpenseProps) {
+export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
   const [searchParams] = useSearchParams();
   const initialAmount = (searchParams.get('amount') ?? '').replace(/[^\d.]/g, '');
   const initialNote =
-    searchParams.get('merchant') ??
-    searchParams.get('note') ??
-    searchParams.get('text') ??
-    '';
+    searchParams.get('merchant') ?? searchParams.get('note') ?? searchParams.get('text') ?? '';
   const urlTypeParam = searchParams.get('type');
   const urlType =
     urlTypeParam === 'income' || urlTypeParam === 'transfer' ? urlTypeParam : 'expense';
@@ -44,24 +54,23 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
   const urlAccountId = searchParams.get('accountId');
   const urlFromAccountId = searchParams.get('fromAccountId');
   const urlToAccountId = searchParams.get('toAccountId');
-  const hasPrefill = Boolean(initialAmount);
 
-  const [typeOverride, setTypeOverride] = useState<
-    'expense' | 'income' | 'transfer' | null
-  >(null);
+  const [typeOverride, setTypeOverride] = useState<'expense' | 'income' | 'transfer' | null>(null);
   const [amount, setAmount] = useState(initialAmount);
   const [note, setNote] = useState(initialNote);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
-    urlCategoryId,
-  );
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(urlCategoryId);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(urlAccountId);
   const [selectedFromAccountId, setSelectedFromAccountId] = useState<string | null>(
     urlFromAccountId,
   );
-  const [selectedToAccountId, setSelectedToAccountId] = useState<string | null>(
-    urlToAccountId,
+  const [selectedToAccountId, setSelectedToAccountId] = useState<string | null>(urlToAccountId);
+  const [panel, setPanel] = useState<Panel>(() =>
+    searchParams.has('refundOf') ? 'refund' : 'pad',
   );
-  const [showKeypad, setShowKeypad] = useState(!hasPrefill);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [showCategorySheet, setShowCategorySheet] = useState(false);
   const dispatch = useAppDispatch();
   const [personId, setPersonId] = useState<string | undefined>(
@@ -78,11 +87,9 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
     parsePaymentMethod(searchParams.get('paymentMethod')),
   );
   const [dateLocal, setDateLocal] = useState('');
-  const [showMore, setShowMore] = useState(
-    () => searchParams.has('personId') || searchParams.has('refundOf'),
+  const { categories, accounts, settings, transactions, people } = useAppSelector(
+    (state) => state.app,
   );
-  const { categories, accounts, settings, transactions, people } = useAppSelector((state) => state.app);
-  const navigate = useNavigate();
   const currencySymbol = getCurrencySymbol(settings.currency);
 
   const type = typeOverride ?? urlType;
@@ -97,9 +104,7 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
     [note, transactions],
   );
   const activeCategoryId =
-    selectedCategoryId ??
-    suggestedCategoryId ??
-    (categories.length === 1 ? categories[0]!.id : '');
+    selectedCategoryId ?? suggestedCategoryId ?? (categories.length === 1 ? categories[0]!.id : '');
   const activeAccountId = selectedAccountId ?? lastAccountId ?? accounts[0]?.id ?? '';
   const activeFromAccountId = selectedFromAccountId ?? lastAccountId ?? accounts[0]?.id ?? '';
   const activeToAccountId =
@@ -109,9 +114,27 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
   const selectedFromAccount = accounts.find((a) => a.id === activeFromAccountId);
   const selectedToAccount = accounts.find((a) => a.id === activeToAccountId);
 
+  const repeats = useMemo(
+    () =>
+      type === 'transfer'
+        ? []
+        : getRepeats(transactions, type, {
+            typed: note,
+            ignoreNames: ['Income', ...categories.map((c) => c.name)],
+          }),
+    [categories, note, transactions, type],
+  );
+
   const amountResult = evaluateAmount(amount);
   const resolvedNumericAmount = amountResult.ok ? amountResult.value : Number.NaN;
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
+
+  const calculating = isCalculation(amount);
+  const amountText = !calculating
+    ? formatExpression(amount) || '0'
+    : amountResult.ok
+      ? formatAmountValue(amountResult.value)
+      : '—';
 
   const refund = resolveRefundDrafts({
     drafts: refundDrafts,
@@ -134,69 +157,183 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
         selectedFromAccount?.id !== selectedToAccount?.id
       : Boolean(selectedAccount) && (type !== 'expense' || Boolean(selectedCategory)));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canSave) return;
+  const save = async () => {
+    // A ref, because a second tap can land before `saving` has re-rendered.
+    if (!canSave || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
 
-    await dispatch(
-      addTransaction({
-        merchant:
-          note.trim() ||
-          (type === 'transfer'
-            ? 'Transfer'
-            : type === 'income'
-              ? refundDrafts.length > 0
-                ? defaultRefundNote
-                : 'Income'
-              : (selectedCategory?.name ?? 'Expense')),
-        amount:
-          type === 'expense'
-            ? -Math.abs(resolvedNumericAmount)
-            : type === 'income'
-              ? Math.abs(resolvedNumericAmount)
-              : Math.abs(resolvedNumericAmount),
-        icon:
-          type === 'transfer'
-            ? 'swap_horiz'
-            : type === 'income'
-              ? 'arrow_downward'
-              : (selectedCategory?.icon ?? 'payments'),
-        iconColor: type === 'transfer' ? 'primary' : type === 'income' ? 'secondary' : 'white',
-        categoryId: type === 'expense' ? selectedCategory?.id : undefined,
-        accountId: type === 'transfer' ? undefined : selectedAccount?.id,
-        fromAccountId: type === 'transfer' ? selectedFromAccount?.id : undefined,
-        toAccountId: type === 'transfer' ? selectedToAccount?.id : undefined,
-        type: type as 'expense' | 'income' | 'transfer',
-        createdAt: dateLocal ? fromDatetimeLocalValue(dateLocal) : undefined,
-        personId:
-          type !== 'transfer' && people.some((p) => p.id === personId) ? personId : undefined,
-        paymentMethod: type === 'transfer' ? undefined : paymentMethod,
-        refundKind: type === 'income' && refund.rows.length > 0 ? refundKind : undefined,
-        refundLinks:
-          type === 'income' && refund.rows.length > 0
-            ? refund.rows.map((row) => ({
-                transactionId: row.transactionId,
-                amount: row.amount,
-              }))
-            : undefined,
-      }),
-    );
+    const id = uuidv4();
+    const merchant =
+      note.trim() ||
+      (type === 'transfer'
+        ? 'Transfer'
+        : type === 'income'
+          ? refundDrafts.length > 0
+            ? defaultRefundNote
+            : 'Income'
+          : (selectedCategory?.name ?? 'Expense'));
 
-    if (onDone) onDone();
-    else navigate('/');
+    try {
+      await dispatch(
+        addTransaction({
+          id,
+          merchant,
+          amount:
+            type === 'expense'
+              ? -Math.abs(resolvedNumericAmount)
+              : type === 'income'
+                ? Math.abs(resolvedNumericAmount)
+                : Math.abs(resolvedNumericAmount),
+          icon:
+            type === 'transfer'
+              ? 'swap_horiz'
+              : type === 'income'
+                ? 'arrow_downward'
+                : (selectedCategory?.icon ?? 'payments'),
+          iconColor: type === 'transfer' ? 'primary' : type === 'income' ? 'secondary' : 'white',
+          categoryId: type === 'expense' ? selectedCategory?.id : undefined,
+          accountId: type === 'transfer' ? undefined : selectedAccount?.id,
+          fromAccountId: type === 'transfer' ? selectedFromAccount?.id : undefined,
+          toAccountId: type === 'transfer' ? selectedToAccount?.id : undefined,
+          type: type as 'expense' | 'income' | 'transfer',
+          createdAt: dateLocal ? fromDatetimeLocalValue(dateLocal) : undefined,
+          personId:
+            type !== 'transfer' && people.some((p) => p.id === personId) ? personId : undefined,
+          paymentMethod: type === 'transfer' ? undefined : paymentMethod,
+          refundKind: type === 'income' && refund.rows.length > 0 ? refundKind : undefined,
+          refundLinks:
+            type === 'income' && refund.rows.length > 0
+              ? refund.rows.map((row) => ({
+                  transactionId: row.transactionId,
+                  amount: row.amount,
+                }))
+              : undefined,
+        }),
+      ).unwrap();
+    } catch {
+      savingRef.current = false;
+      setSaving(false);
+      setFailed(true);
+      return;
+    }
+
+    announceSaved({
+      id,
+      message: `Saved ${formatCurrency(resolvedNumericAmount, settings.currency)}, ${merchant}`,
+    });
+    onClose();
   };
 
+  const { rootRef, press, hasAmount, replaceNext, setReplaceNext } = useAmountKeys({
+    value: amount,
+    onChange: setAmount,
+    onEnter: () => void save(),
+  });
+
+  const applyRepeat = (repeat: Repeat) => {
+    setNote(repeat.merchant);
+    if (!hasAmount) {
+      setAmount(String(repeat.amount));
+      setReplaceNext(true);
+    }
+    if (categories.some((c) => c.id === repeat.categoryId)) {
+      setSelectedCategoryId(repeat.categoryId!);
+    }
+    if (accounts.some((a) => a.id === repeat.accountId)) setSelectedAccountId(repeat.accountId!);
+    setPersonId(repeat.personId);
+    setPaymentMethod(repeat.paymentMethod);
+    nameRef.current?.blur();
+    setPanel('pad');
+  };
+
+  const toggle = (next: Panel) => {
+    // The phone keyboard must close before a panel takes its place.
+    nameRef.current?.blur();
+    setPanel((current) => (current === next ? 'pad' : next));
+  };
+
+  const person = people.find((p) => p.id === personId);
+  const when = dateLocal ? new Date(dateLocal) : null;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const whenLabel =
+    !when || when.toDateString() === new Date().toDateString()
+      ? 'Today'
+      : when.toDateString() === yesterday.toDateString()
+        ? 'Yesterday'
+        : when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+  const saveLabel = !hasAmount
+    ? 'Enter an amount'
+    : type === 'expense' && !selectedCategory
+      ? 'Choose a category'
+      : type === 'transfer' && activeFromAccountId === activeToAccountId
+        ? 'Choose two different accounts'
+        : `Save ${type}`;
+
+  const accountRail = (label: string, activeId: string, onSelect: (id: string) => void) => (
+    <div role="group" aria-label={label}>
+      <p className="section-label mb-2">{label}</p>
+      <PickerRail>
+        {accounts.map((account) => (
+          <PickerTile
+            key={account.id}
+            active={account.id === activeId}
+            onClick={() => onSelect(account.id)}
+            icon={account.icon}
+            label={account.name}
+          />
+        ))}
+      </PickerRail>
+    </div>
+  );
+
+  const detail = (id: Panel, icon: string, label: string, isSet: boolean) => (
+    <button
+      type="button"
+      aria-expanded={panel === id}
+      onClick={() => toggle(id)}
+      className={clsx(
+        'inline-flex h-10 max-w-[9rem] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-[14px] font-medium',
+        panel === id ? 'border-brand text-brand' : 'border-border',
+        panel !== id && (isSet ? 'text-fg' : 'text-muted'),
+      )}
+    >
+      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+        {icon}
+      </span>
+      <span className="truncate">{label}</span>
+    </button>
+  );
+
   return (
-    <div className={embedded ? 'w-full' : 'max-w-md mx-auto w-full'}>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5 short:gap-3">
-        <div className="flex p-1 rounded-xl bg-[var(--input-bg)]">
-          {(['expense', 'income', 'transfer'] as const).map((t) => (
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      className="flex max-h-[94dvh] flex-col outline-none"
+      // Keep focus here, so Enter saves instead of pressing the last button again.
+      onMouseDown={(event) => {
+        if ((event.target as HTMLElement).closest('button')) event.preventDefault();
+      }}
+    >
+      <div className="flex items-center gap-1 px-4 pt-3">
+        <div
+          className="flex flex-1 rounded-xl bg-[var(--input-bg)] p-1"
+          role="group"
+          aria-label="Type"
+        >
+          {TYPES.map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setTypeOverride(t)}
+              aria-pressed={type === t}
+              onClick={() => {
+                setTypeOverride(t);
+                setPanel('pad');
+              }}
               className={clsx(
-                'flex-1 h-10 rounded-lg text-[15px] font-semibold capitalize transition-colors',
+                'h-10 flex-1 rounded-lg text-[15px] font-semibold capitalize transition-colors',
                 type === t ? 'bg-surface text-fg shadow-card' : 'text-muted',
               )}
             >
@@ -204,193 +341,260 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted"
+        >
+          <span aria-hidden="true" className="material-symbols-outlined">
+            close
+          </span>
+        </button>
+      </div>
 
-        {showKeypad ? (
-          <AmountCalculator
-            value={amount}
-            onChange={setAmount}
-            onDone={() => setShowKeypad(false)}
-            doneLabel="Continue"
-            currencySymbol={currencySymbol}
-          />
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => setShowKeypad(true)}
-              className="w-full rounded-2xl bg-[var(--input-bg)] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-elevated transition-colors"
-            >
-              <span className="min-w-0">
-                <span className="block text-[2rem] leading-tight font-bold text-fg tabular-nums tracking-tight">
-                  <span className="font-medium text-muted text-[0.6em] mr-1.5">
-                    {currencySymbol}
-                  </span>
-                  {amountResult.ok ? formatAmountValue(amountResult.value) : '—'}
-                </span>
-                {isCalculation(amount) ? (
-                  <span className="block text-muted text-[14px] tabular-nums truncate">
-                    {formatExpression(amount)}
-                  </span>
-                ) : null}
-              </span>
-              <span className="text-brand text-[14px] font-semibold shrink-0">Edit amount</span>
-            </button>
-            {type === 'expense' ? (
-              <div>
-                <p className="section-label mb-2">Category</p>
-                <PickerRail>
-                  {sortedCategories.map((c) => (
-                    <PickerTile
-                      key={c.id}
-                      active={c.id === activeCategoryId}
-                      onClick={() => setSelectedCategoryId(c.id)}
-                      icon={c.icon}
-                      label={c.name}
-                    />
-                  ))}
-                </PickerRail>
-                <button
-                  type="button"
-                  onClick={() => setShowCategorySheet(true)}
-                  className="mt-1 h-10 text-brand text-[15px] font-semibold"
-                >
-                  New category
-                </button>
-              </div>
-            ) : null}
+      <button
+        type="button"
+        onClick={() => {
+          nameRef.current?.blur();
+          setPanel('pad');
+        }}
+        aria-label={`Amount ${currencySymbol}${amountText}`}
+        className="mx-4 mt-2 flex min-h-[3.25rem] items-baseline justify-between gap-3 text-left"
+      >
+        <span
+          className={clsx(
+            'whitespace-nowrap font-semibold tabular-nums leading-tight',
+            amountText.length > 10 ? 'text-[1.75rem]' : 'text-[2.5rem]',
+            amount ? 'text-fg' : 'text-subtle',
+          )}
+        >
+          <span className="mr-1 text-[0.6em] font-medium text-muted">{currencySymbol}</span>
+          <span className={clsx('rounded-lg', replaceNext && 'bg-brand-muted px-1')}>
+            {amountText}
+          </span>
+        </span>
+        <span className="min-w-0 truncate text-right text-[14px] text-muted tabular-nums">
+          {!amountResult.ok ? (
+            <span className="text-danger">{amountResult.error}</span>
+          ) : calculating ? (
+            formatExpression(amount)
+          ) : null}
+        </span>
+      </button>
 
-            <label className="flex flex-col gap-2">
-              <span className="section-label">
-                {type === 'income' ? 'What is it for?' : type === 'transfer' ? 'Note' : 'Where or what?'}
-              </span>
-              <input
-                type="text"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="input-field"
-                placeholder={
-                  type === 'income' && refundDrafts.length > 0
-                    ? defaultRefundNote
-                    : type === 'expense'
-                      ? 'Swiggy, petrol, rent'
-                      : 'Optional'
-                }
-              />
-            </label>
-
-            {accounts.length === 0 ? (
-              <p className="text-muted text-[15px]">Add an account in Settings first.</p>
-            ) : type === 'transfer' ? (
-              <>
-                <div>
-                  <p className="section-label mb-2">From</p>
-                  <PickerRail>
-                    {accounts.map((account) => (
-                      <PickerTile
-                        key={account.id}
-                        active={account.id === activeFromAccountId}
-                        onClick={() => setSelectedFromAccountId(account.id)}
-                        icon={account.icon}
-                        label={account.name}
-                      />
-                    ))}
-                  </PickerRail>
-                </div>
-                <div>
-                  <p className="section-label mb-2">To</p>
-                  <PickerRail>
-                    {accounts.map((account) => (
-                      <PickerTile
-                        key={account.id}
-                        active={account.id === activeToAccountId}
-                        onClick={() => setSelectedToAccountId(account.id)}
-                        icon={account.icon}
-                        label={account.name}
-                      />
-                    ))}
-                  </PickerRail>
-                  {activeFromAccountId === activeToAccountId ? (
-                    <p className="text-danger text-[14px] mt-2">Choose two different accounts.</p>
-                  ) : null}
-                </div>
-              </>
-            ) : (
-              <div>
-                <p className="section-label mb-2">{type === 'income' ? 'Into' : 'From'}</p>
-                <PickerRail>
-                  {accounts.map((account) => (
-                    <PickerTile
-                      key={account.id}
-                      active={account.id === activeAccountId}
-                      onClick={() => setSelectedAccountId(account.id)}
-                      icon={account.icon}
-                      label={account.name}
-                    />
-                  ))}
-                </PickerRail>
-              </div>
-            )}
-
-            {showMore ? (
-              <>
-                {type !== 'transfer' ? (
-                  <>
-                    <PersonPicker
-                      label={personRoleLabel(type)}
-                      value={personId}
-                      onChange={setPersonId}
-                    />
-                    <PaymentMethodPicker
-                      label={paymentRoleLabel(type)}
-                      value={paymentMethod}
-                      onChange={setPaymentMethod}
-                    />
-                  </>
-                ) : null}
-                {type === 'income' ? (
-                  <RefundLinksEditor
-                    drafts={refundDrafts}
-                    resolved={refund}
-                    onChange={setRefundDrafts}
-                    kind={refundKind}
-                    onKindChange={setRefundKind}
-                  />
-                ) : null}
-                <label className="flex flex-col gap-2">
-                  <span className="section-label">When</span>
-                  <input
-                    type="datetime-local"
-                    value={dateLocal || toDatetimeLocalValue(new Date().toISOString())}
-                    onChange={(e) => setDateLocal(e.target.value)}
-                    className="input-field"
-                  />
-                </label>
-              </>
-            ) : (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 pt-1">
+        {type !== 'transfer' && repeats.length > 0 ? (
+          <div
+            role="group"
+            aria-label="Add again"
+            className="hide-scrollbar -mx-4 flex shrink-0 gap-2 overflow-x-auto px-4"
+          >
+            {repeats.map((repeat) => (
               <button
+                key={repeat.merchant}
                 type="button"
-                onClick={() => setShowMore(true)}
-                className="flex h-11 items-center gap-2 text-brand text-[15px] font-semibold"
+                onClick={() => applyRepeat(repeat)}
+                className="h-10 shrink-0 rounded-xl bg-brand-muted px-3 text-[14px] font-medium text-brand tabular-nums"
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">add</span>
-                {type === 'transfer'
-                  ? 'Change date'
-                  : type === 'income'
-                    ? 'Person, payment, refund or date'
-                    : 'Person, payment or date'}
+                {repeat.merchant}
+                {hasAmount ? null : (
+                  <span className="ml-1.5 text-fg">
+                    {formatCurrency(repeat.amount, settings.currency)}
+                  </span>
+                )}
               </button>
-            )}
+            ))}
+          </div>
+        ) : null}
 
-            <div className="sticky bottom-0 -mx-4 bg-surface px-4 pt-3 pb-1">
-              <Button type="submit" size="lg" fullWidth disabled={!canSave}>
-                {type === 'expense' && !selectedCategory
-                  ? 'Choose a category'
-                  : `Save ${type}`}
-              </Button>
-            </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <input
+            ref={nameRef}
+            type="text"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            onFocus={() => setPanel('name')}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              if (canSave) void save();
+              else {
+                event.currentTarget.blur();
+                setPanel('pad');
+              }
+            }}
+            enterKeyHint="done"
+            autoComplete="off"
+            aria-label="Name"
+            className="input-field !h-11 min-w-0 flex-1 !py-0"
+            placeholder={
+              type === 'income' && refundDrafts.length > 0
+                ? defaultRefundNote
+                : type === 'expense'
+                  ? 'Where or what? (optional)'
+                  : type === 'income'
+                    ? 'What is it for? (optional)'
+                    : 'Note (optional)'
+            }
+          />
+          {type !== 'transfer' && selectedAccount
+            ? detail('account', selectedAccount.icon, selectedAccount.name, true)
+            : null}
+        </div>
+
+        {accounts.length === 0 ? (
+          <p className="text-[15px] text-muted">Add an account in Settings first.</p>
+        ) : null}
+
+        {type === 'expense' && (panel === 'pad' || panel === 'name') ? (
+          <div role="group" aria-label="Category">
+            <PickerRail limit={5}>
+              {sortedCategories.map((c) => (
+                <PickerTile
+                  key={c.id}
+                  active={c.id === activeCategoryId}
+                  onClick={() => setSelectedCategoryId(c.id)}
+                  icon={c.icon}
+                  label={c.name}
+                  className="!h-10 !px-3 !text-[14px]"
+                />
+              ))}
+              <button
+                key="new"
+                type="button"
+                onClick={() => setShowCategorySheet(true)}
+                className="h-10 px-2 text-[14px] font-semibold text-brand"
+              >
+                New category
+              </button>
+            </PickerRail>
+          </div>
+        ) : null}
+
+        {type === 'transfer' ? (
+          <>
+            {accountRail('From', activeFromAccountId, setSelectedFromAccountId)}
+            {accountRail('To', activeToAccountId, setSelectedToAccountId)}
           </>
-        )}
-      </form>
+        ) : null}
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Details">
+          {detail('date', 'calendar_today', whenLabel, true)}
+          {type !== 'transfer' ? (
+            <>
+              {detail('person', 'person', person?.name ?? 'Person', Boolean(person))}
+              {detail(
+                'method',
+                'payments',
+                paymentMethodName(paymentMethod) ?? paymentRoleLabel(type),
+                Boolean(paymentMethod),
+              )}
+            </>
+          ) : null}
+          {type === 'income'
+            ? detail(
+                'refund',
+                'undo',
+                refundDrafts.length > 0 ? refundKindName(refundKind) : 'Refund',
+                refundDrafts.length > 0,
+              )
+            : null}
+        </div>
+
+        {panel === 'account' && type !== 'transfer'
+          ? accountRail(type === 'income' ? 'Into' : 'From', activeAccountId, (id) => {
+              setSelectedAccountId(id);
+              setPanel('pad');
+            })
+          : null}
+        {panel === 'date' ? (
+          <div role="group" aria-label="When" className="flex flex-wrap items-center gap-2">
+            <PickerTile
+              active={whenLabel === 'Today'}
+              icon="today"
+              label="Today"
+              onClick={() => {
+                setDateLocal('');
+                setPanel('pad');
+              }}
+            />
+            <PickerTile
+              active={whenLabel === 'Yesterday'}
+              icon="history"
+              label="Yesterday"
+              onClick={() => {
+                setDateLocal(toDatetimeLocalValue(yesterday.toISOString()));
+                setPanel('pad');
+              }}
+            />
+            <input
+              type="datetime-local"
+              aria-label="Date and time"
+              value={dateLocal || toDatetimeLocalValue(new Date().toISOString())}
+              onChange={(event) => setDateLocal(event.target.value)}
+              className="input-field"
+            />
+          </div>
+        ) : null}
+        {panel === 'person' && type !== 'transfer' ? (
+          <PersonPicker
+            label={personRoleLabel(type)}
+            value={personId}
+            onChange={(id) => {
+              setPersonId(id);
+              setPanel('pad');
+            }}
+          />
+        ) : null}
+        {panel === 'method' && type !== 'transfer' ? (
+          <PaymentMethodPicker
+            label={paymentRoleLabel(type)}
+            value={paymentMethod}
+            onChange={(method) => {
+              setPaymentMethod(method);
+              setPanel('pad');
+            }}
+          />
+        ) : null}
+        {type === 'income' && (panel === 'refund' || !refundIsValid) ? (
+          <RefundLinksEditor
+            drafts={refundDrafts}
+            resolved={refund}
+            onChange={setRefundDrafts}
+            kind={refundKind}
+            onKindChange={setRefundKind}
+          />
+        ) : null}
+      </div>
+
+      <div className="shrink-0 border-t border-border px-4 pb-3 pt-2">
+        {panel === 'pad' ? (
+          <AmountPad
+            value={amount}
+            hasAmount={hasAmount}
+            press={press}
+            onReplace={(next) => {
+              setAmount(next);
+              setReplaceNext(false);
+            }}
+          />
+        ) : null}
+        {failed ? (
+          <p role="alert" className="pt-2 text-[14px] text-danger">
+            That didn’t save. Check that the device has free storage, then try again.
+          </p>
+        ) : null}
+        <Button
+          size="lg"
+          fullWidth
+          className="mt-2"
+          disabled={!canSave || saving}
+          onClick={() => void save()}
+        >
+          {saveLabel}
+        </Button>
+      </div>
 
       <BottomSheet
         open={showCategorySheet}

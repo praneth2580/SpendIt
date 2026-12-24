@@ -49,6 +49,7 @@ function AppRoutes() {
           <Route path="settings/recurring" element={<RecurringRulesSettings />} />
           <Route path="settings/csv" element={<CsvToolsSettings />} />
           <Route path="settings/backup" element={<BackupRestoreSettings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </>

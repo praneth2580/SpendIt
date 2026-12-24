@@ -113,10 +113,19 @@ export default function Transactions() {
   const money = (value: number) =>
     formatCurrency(value, settings.currency, { maximumFractionDigits: 0 });
 
-  const applyFilters = (next: TransactionFilters) => {
+  const applyFilters = (
+    change: (current: TransactionFilters) => TransactionFilters,
+  ) => {
     setLimit(PAGE_SIZE);
+    // The address updates at once but this page re-renders later, so quick changes in a row
+    // must build on the address or they would bring back the previous filters.
+    const params = new URLSearchParams(window.location.search);
+    const current = parseTransactionFiltersFromSearchParams(params);
     setSearchParams(
-      writeTransactionFiltersToSearchParams(searchParams, sanitizeTransactionFilters(next)),
+      writeTransactionFiltersToSearchParams(
+        params,
+        sanitizeTransactionFilters(change(current)),
+      ),
       { replace: true },
     );
   };
@@ -140,7 +149,8 @@ export default function Transactions() {
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
-                applyFilters({ ...activeFilters, q: event.target.value });
+                const q = event.target.value;
+                applyFilters((current) => ({ ...current, q }));
               }}
               placeholder="Search names and people"
               aria-label="Search transactions"
@@ -168,14 +178,14 @@ export default function Transactions() {
                 type="button"
                 aria-pressed={active}
                 onClick={() =>
-                  applyFilters({
-                    ...activeFilters,
+                  applyFilters((current) => ({
+                    ...current,
                     type: value,
                     // These only apply to one type.
-                    categoryId: value === 'expense' ? activeFilters.categoryId : undefined,
+                    categoryId: value === 'expense' ? current.categoryId : undefined,
                     fromAccountId: undefined,
                     toAccountId: undefined,
-                  })
+                  }))
                 }
                 className={clsx(
                   'h-10 rounded-xl px-3.5 text-[15px] transition-colors',
@@ -570,7 +580,7 @@ export default function Transactions() {
               type="button"
               fullWidth
               onClick={() => {
-                applyFilters(draftFilters);
+                applyFilters(() => draftFilters);
                 setFilterSheetOpen(false);
               }}
             >

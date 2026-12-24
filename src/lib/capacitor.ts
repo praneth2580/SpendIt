@@ -10,6 +10,11 @@ export async function syncStatusBarStyle() {
   const { StatusBar, Style } = await import('@capacitor/status-bar');
   const dark = document.documentElement.classList.contains('dark');
   await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => undefined);
+  if (isAndroid) {
+    await StatusBar.setBackgroundColor({ color: dark ? '#0c1512' : '#ebf0ec' }).catch(
+      () => undefined,
+    );
+  }
 }
 
 /** Native shell setup only — no-op on web/PWA. */
@@ -24,24 +29,15 @@ export async function initCapacitor() {
         import('@capacitor/splash-screen'),
       ]);
 
-    await StatusBar.setOverlaysWebView({ overlay: true });
+    // Before Android 15 the page can't tell how tall the status bar is, so it must not sit under it.
+    await StatusBar.setOverlaysWebView({ overlay: !isAndroid });
     await syncStatusBarStyle();
-    await StatusBar.setBackgroundColor({ color: '#00000000' });
 
     if (Capacitor.getPlatform() === 'ios') {
       await Keyboard.setResizeMode({ mode: KeyboardResize.Body });
     }
 
     await SplashScreen.hide();
-
-    try {
-      const { ensureRecurringNotificationPermission } = await import(
-        './recurringNotifications'
-      );
-      await ensureRecurringNotificationPermission();
-    } catch {
-      // optional — notifications plugin may be unavailable on web assets
-    }
   } catch (error) {
     console.warn('[capacitor] init failed, continuing into app', error);
     try {

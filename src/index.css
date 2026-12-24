@@ -123,6 +123,11 @@
     @apply w-full rounded-xl border border-border bg-[var(--input-bg)] px-4 py-3 text-fg outline-none transition-colors placeholder:text-subtle;
   }
 
+  /* The field already shows focus with its border and ring. */
+  .input-field:focus-visible {
+    outline: none;
+  }
+
   .input-field:focus {
     border-color: color-mix(in srgb, var(--brand) 50%, transparent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);

@@ -1,21 +1,27 @@
 import { registerSW } from 'virtual:pwa-register';
+import { isNative } from './capacitor';
 
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | undefined;
 
-/** Remove stale dev service workers that intercept Vite HMR URLs. */
-export async function unregisterDevServiceWorkers() {
-  if (!import.meta.env.DEV) return;
+/**
+ * Only the website needs a service worker. In development it intercepts Vite's URLs, and in the
+ * Android app it would keep serving the previous version after an update.
+ */
+export async function removeUnneededServiceWorkers() {
+  if (!import.meta.env.DEV && !isNative) return;
   if (!('serviceWorker' in navigator)) return;
 
   const registrations = await navigator.serviceWorker.getRegistrations();
   if (registrations.length === 0) return;
 
   await Promise.all(registrations.map((registration) => registration.unregister()));
-  console.info('[pwa] unregistered', registrations.length, 'service worker(s) for dev');
+  const cacheNames = await caches.keys();
+  await Promise.all(cacheNames.map((name) => caches.delete(name)));
+  console.info('[pwa] unregistered', registrations.length, 'service worker(s)');
 }
 
 export function initPwa() {
-  if (import.meta.env.DEV) return;
+  if (import.meta.env.DEV || isNative) return;
 
   updateSW = registerSW({
     immediate: true,

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import './index.css';
 import AppBootstrap from './AppBootstrap.tsx';
-import { initPwa, unregisterDevServiceWorkers } from './lib/pwa';
+import { initPwa, removeUnneededServiceWorkers } from './lib/pwa';
 import { initThemeFromCache } from './lib/theme';
 import { store } from './store';
 
@@ -19,7 +19,7 @@ function mountApp() {
   );
 }
 
-void unregisterDevServiceWorkers().finally(() => {
+void removeUnneededServiceWorkers().finally(() => {
   initPwa();
   mountApp();
 });

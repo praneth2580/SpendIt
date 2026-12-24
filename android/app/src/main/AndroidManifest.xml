@@ -82,5 +82,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/spendt_quick_actions_widget" />
         </receiver>
+
+        <receiver
+            android:name=".BudgetWidget"
+            android:label="@string/budget_widget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/spendt_budget_widget" />
+        </receiver>
     </application>
 </manifest>

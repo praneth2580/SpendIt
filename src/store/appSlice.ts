@@ -266,11 +266,11 @@ export const addTransaction = createAsyncThunk(
   'app/addTransaction',
   async (
     /** `createdAt` defaults to now */
-    transaction: Omit<Transaction, 'id' | 'createdAt'> & { createdAt?: string },
+    transaction: Omit<Transaction, 'id' | 'createdAt'> & { id?: string; createdAt?: string },
     { getState },
   ) => {
     const state = getState() as { app: AppDataState };
-    const id = uuidv4();
+    const id = transaction.id ?? uuidv4();
     const reconciled = reconcileRefundLinks(
       sortNewestFirst([
         { ...transaction, id, createdAt: transaction.createdAt ?? new Date().toISOString() },

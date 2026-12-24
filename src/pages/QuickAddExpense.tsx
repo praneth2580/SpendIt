@@ -4,7 +4,13 @@ import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { addTransaction } from '../store/appSlice';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrencySymbol } from '../lib/format';
-import { evaluateExpression } from '../lib/calc';
+import {
+  evaluateAmount,
+  formatAmountValue,
+  formatExpression,
+  isCalculation,
+} from '../lib/calc';
+import AmountCalculator from '../components/AmountCalculator';
 import BottomSheet from '../components/BottomSheet';
 import { resolveRefundDrafts, type RefundLinkDraft } from '../lib/refunds';
 import PaymentMethodPicker from '../components/PaymentMethodPicker';
@@ -17,7 +23,6 @@ import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import { pickerTileClass } from '../components/pickerTileClass';
 import Button from '../components/ui/Button';
-import Card from '../components/ui/Card';
 
 type QuickAddExpenseProps = {
   embedded?: boolean;
@@ -26,7 +31,7 @@ type QuickAddExpenseProps = {
 
 export default function QuickAddExpense({ embedded = false, onDone }: QuickAddExpenseProps) {
   const [searchParams] = useSearchParams();
-  const initialAmount = searchParams.get('amount') ?? '';
+  const initialAmount = (searchParams.get('amount') ?? '').replace(/[^\d.]/g, '');
   const initialNote =
     searchParams.get('merchant') ??
     searchParams.get('note') ??
@@ -57,7 +62,6 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
     urlToAccountId,
   );
   const [showKeypad, setShowKeypad] = useState(!hasPrefill);
-  const [calculatorMode, setCalculatorMode] = useState(false);
   const [showCategorySheet, setShowCategorySheet] = useState(false);
   const dispatch = useAppDispatch();
   const [personId, setPersonId] = useState<string | undefined>(
@@ -92,12 +96,8 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
   const selectedFromAccount = accounts.find((a) => a.id === activeFromAccountId);
   const selectedToAccount = accounts.find((a) => a.id === activeToAccountId);
 
-  const calc = calculatorMode ? evaluateExpression(amount) : null;
-  const resolvedNumericAmount = calculatorMode
-    ? calc && calc.ok
-      ? calc.value
-      : Number.NaN
-    : Number.parseFloat(amount);
+  const amountResult = evaluateAmount(amount);
+  const resolvedNumericAmount = amountResult.ok ? amountResult.value : Number.NaN;
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
 
   const refund = resolveRefundDrafts({
@@ -112,30 +112,6 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
     ? `${refundKindName(refundKind)}: ${refundedName}`
     : refundKindName(refundKind);
   const refundIsValid = type !== 'income' || refund.valid;
-
-  const clampAmountString = (next: string) => {
-    const cleaned = next.replace(/[^\d.]/g, '');
-    const [intPart, ...rest] = cleaned.split('.');
-    const dec = rest.join('');
-    if (rest.length === 0) return intPart;
-    return `${intPart}.${dec.slice(0, 2)}`;
-  };
-
-  const clampExpressionString = (next: string) => {
-    // allow digits, decimal, operators and parentheses
-    return next.replace(/[^\d.+\-*/() ]/g, '').slice(0, 200);
-  };
-
-  const formatDisplayAmount = (raw: string) => {
-    if (!raw) return '0.00';
-    const n = calculatorMode
-      ? calc && calc.ok
-        ? calc.value
-        : Number.NaN
-      : Number.parseFloat(raw);
-    if (!Number.isFinite(n)) return '0.00';
-    return n.toFixed(2);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,7 +172,7 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
 
   return (
     <div className={embedded ? 'w-full' : 'max-w-md mx-auto w-full'}>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5 short:gap-3">
         <div className="flex p-1 rounded-2xl bg-surface-2 border border-border">
           {(['expense', 'income', 'transfer'] as const).map((t) => (
             <button
@@ -213,92 +189,36 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowKeypad(true)}
-          className="w-full rounded-3xl border border-border bg-surface-2 p-6 text-center hover:bg-elevated transition-colors"
-        >
-          <span className="text-muted text-[15px]">{currencySymbol}</span>
-          <div className="text-display font-bold text-fg tabular-nums tracking-tight mt-1">
-            {formatDisplayAmount(amount)}
-          </div>
-          <p className="text-subtle text-[12px] mt-2">Tap to edit amount</p>
-        </button>
-
         {showKeypad ? (
-          <Card padding="md">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="text-muted text-[12px]">
-                {calculatorMode ? (
-                  calc && calc.ok ? (
-                    <span className="text-success tabular-nums">= {calc.value.toFixed(2)}</span>
-                  ) : (
-                    <span className="text-amber-400">Enter a valid expression</span>
-                  )
-                ) : (
-                  <span>Keypad</span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setCalculatorMode((p) => !p);
-                  setAmount((p) => (p ? p : ''));
-                }}
-                className={clsx(
-                  'px-3 py-1.5 rounded-xl text-[12px] font-semibold border transition-colors',
-                  calculatorMode
-                    ? 'bg-brand-muted border-brand/30 text-brand'
-                    : 'bg-surface-2 border-border text-muted hover:bg-elevated',
-                )}
-              >
-                Calculator
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {(calculatorMode
-                ? ['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '(', '0', '.', '+', ')', 'back']
-                : ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back']
-              ).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    if (key === 'back') setAmount((p) => p.slice(0, -1));
-                    else
-                      setAmount((p) =>
-                        calculatorMode
-                          ? clampExpressionString(p + key)
-                          : clampAmountString(p + (key === '.' ? '.' : key)),
-                      );
-                  }}
-                  className="h-12 rounded-2xl bg-surface-2 border border-border text-fg font-medium hover:bg-elevated active:scale-95 transition-all flex items-center justify-center"
-                >
-                  {key === 'back' ? (
-                    <span className="material-symbols-outlined">backspace</span>
-                  ) : (
-                    key
-                  )}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-2 mt-3">
-              <Button type="button" variant="ghost" fullWidth onClick={() => setAmount('')}>
-                Clear
-              </Button>
-              <Button
-                type="button"
-                fullWidth
-                disabled={!amountIsValid}
-                onClick={() => setShowKeypad(false)}
-              >
-                Continue
-              </Button>
-            </div>
-          </Card>
+          <AmountCalculator
+            value={amount}
+            onChange={setAmount}
+            onDone={() => setShowKeypad(false)}
+            doneLabel="Continue"
+            currencySymbol={currencySymbol}
+          />
         ) : (
           <>
+            <button
+              type="button"
+              onClick={() => setShowKeypad(true)}
+              className="w-full rounded-3xl bg-surface-2 border border-border px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-elevated transition-colors"
+            >
+              <span className="min-w-0">
+                <span className="block text-[2rem] leading-tight font-bold text-fg tabular-nums tracking-tight">
+                  <span className="font-medium text-muted text-[0.6em] mr-1.5">
+                    {currencySymbol}
+                  </span>
+                  {amountResult.ok ? formatAmountValue(amountResult.value) : '—'}
+                </span>
+                {isCalculation(amount) ? (
+                  <span className="block text-muted text-[13px] tabular-nums truncate">
+                    {formatExpression(amount)}
+                  </span>
+                ) : null}
+              </span>
+              <span className="text-brand text-[14px] font-semibold shrink-0">Edit amount</span>
+            </button>
             {type === 'transfer' ? (
               <div className="flex flex-col gap-4">
                 <div>
@@ -465,9 +385,6 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
             </div>
 
             <div className="flex gap-2 pt-1">
-              <Button type="button" variant="secondary" onClick={() => setShowKeypad(true)}>
-                Edit amount
-              </Button>
               <Button
                 type="submit"
                 fullWidth

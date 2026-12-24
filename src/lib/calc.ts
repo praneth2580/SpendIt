@@ -1,182 +1,174 @@
-export type CalcResult =
-  | { ok: true; value: number }
-  | { ok: false; error: string };
+export type CalcResult = { ok: true; value: number } | { ok: false; error: string };
 
-type Op = '+' | '-' | '*' | '/' | 'u-' | 'u+';
-type Token =
-  | { t: 'num'; v: number }
-  | { t: 'op'; v: Op }
-  | { t: 'lp' }
-  | { t: 'rp' };
+const MAX_LENGTH = 60;
+const MAX_WHOLE_DIGITS = 10;
+const OPERATORS = '+-*/';
 
-function isDigit(ch: string) {
-  return ch >= '0' && ch <= '9';
-}
+const isOperator = (ch: string | undefined) => ch != null && ch !== '' && OPERATORS.includes(ch);
+const isDigit = (ch: string | undefined) => ch != null && /^\d$/.test(ch);
+const endsValue = (ch: string | undefined) => isDigit(ch) || ch === ')' || ch === '%';
 
-function tokenize(expr: string): CalcResult & { tokens?: Token[] } {
-  const s = expr.replace(/\s+/g, '');
-  if (!s) return { ok: false, error: 'Empty' };
-  if (s.length > 200) return { ok: false, error: 'Too long' };
+class CalcError extends Error {}
 
-  const tokens: Token[] = [];
-  let i = 0;
-  while (i < s.length) {
-    const ch = s[i]!;
-    if (isDigit(ch) || ch === '.') {
-      let j = i;
-      let seenDot = false;
-      while (j < s.length) {
-        const c = s[j]!;
-        if (isDigit(c)) {
-          j += 1;
-          continue;
-        }
-        if (c === '.') {
-          if (seenDot) break;
-          seenDot = true;
-          j += 1;
-          continue;
-        }
-        break;
-      }
-      const raw = s.slice(i, j);
-      const n = Number.parseFloat(raw);
-      if (!Number.isFinite(n)) return { ok: false, error: 'Invalid number' };
-      tokens.push({ t: 'num', v: n });
-      i = j;
-      continue;
-    }
-
-    if (ch === '(') {
-      tokens.push({ t: 'lp' });
-      i += 1;
-      continue;
-    }
-    if (ch === ')') {
-      tokens.push({ t: 'rp' });
-      i += 1;
-      continue;
-    }
-    if (ch === '+' || ch === '-' || ch === '*' || ch === '/') {
-      tokens.push({ t: 'op', v: ch });
-      i += 1;
-      continue;
-    }
-
-    return { ok: false, error: `Unexpected "${ch}"` };
-  }
-
-  return { ok: true, value: 0, tokens };
-}
-
-function precedence(op: Op): number {
-  if (op === 'u-' || op === 'u+') return 3;
-  if (op === '*' || op === '/') return 2;
-  return 1;
-}
-
-function rightAssociative(op: Op): boolean {
-  return op === 'u-' || op === 'u+';
-}
-
+/**
+ * Evaluates + - * / ( ) and %. After + or -, a percentage is taken of the running
+ * total, so 500+18% is 590.
+ */
 export function evaluateExpression(expr: string): CalcResult {
-  const tok = tokenize(expr);
-  if (!tok.ok) return tok;
-  const tokens = tok.tokens ?? [];
+  const s = expr.replace(/\s+/g, '');
+  let i = 0;
 
-  // Shunting-yard to RPN, with unary +/- support.
-  const output: Token[] = [];
-  const ops: Op[] = [];
+  const factor = (): { value: number; percent: boolean } => {
+    let value: number;
+    if (s[i] === '(') {
+      i += 1;
+      value = sum();
+      if (s[i] !== ')') throw new CalcError('Close the bracket');
+      i += 1;
+    } else {
+      const match = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+      if (!match) throw new CalcError('Finish the calculation');
+      value = Number.parseFloat(match[0]);
+      i += match[0].length;
+    }
+    if (s[i] !== '%') return { value, percent: false };
+    i += 1;
+    return { value: value / 100, percent: true };
+  };
 
-  let prev: Token | null = null;
-  for (const t of tokens) {
-    if (t.t === 'num') {
-      output.push(t);
-      prev = t;
-      continue;
+  const product = (): { value: number; percent: boolean } => {
+    let left = factor();
+    while (s[i] === '*' || s[i] === '/') {
+      const op = s[i];
+      i += 1;
+      const right = factor().value;
+      if (op === '/' && right === 0) throw new CalcError('Can’t divide by 0');
+      left = { value: op === '*' ? left.value * right : left.value / right, percent: false };
     }
-    if (t.t === 'lp') {
-      ops.push('(' as unknown as Op);
-      prev = t;
-      continue;
-    }
-    if (t.t === 'rp') {
-      while (ops.length > 0 && ops[ops.length - 1] !== ('(' as unknown as Op)) {
-        output.push({ t: 'op', v: ops.pop()! });
-      }
-      if (ops.length === 0) return { ok: false, error: 'Mismatched parentheses' };
-      ops.pop(); // '('
-      prev = t;
-      continue;
-    }
-    if (t.t === 'op') {
-      let op: Op = t.v;
-      const isUnary =
-        prev == null ||
-        prev.t === 'op' ||
-        prev.t === 'lp';
-      if (isUnary && (op === '+' || op === '-')) {
-        op = op === '-' ? 'u-' : 'u+';
-      } else if (isUnary) {
-        return { ok: false, error: 'Operator position' };
-      }
+    return left;
+  };
 
-      while (ops.length > 0) {
-        const top = ops[ops.length - 1]!;
-        if (top === ('(' as unknown as Op)) break;
-        const p1 = precedence(op);
-        const p2 = precedence(top);
-        if (p2 > p1 || (p2 === p1 && !rightAssociative(op))) {
-          output.push({ t: 'op', v: ops.pop()! });
-          continue;
-        }
-        break;
-      }
-      ops.push(op);
-      prev = { t: 'op', v: op };
-      continue;
+  const sum = (): number => {
+    let total = product().value;
+    while (s[i] === '+' || s[i] === '-') {
+      const sign = s[i] === '+' ? 1 : -1;
+      i += 1;
+      const right = product();
+      total += sign * (right.percent ? total * right.value : right.value);
     }
+    return total;
+  };
+
+  try {
+    const value = sum();
+    if (i < s.length || !Number.isFinite(value)) throw new CalcError('Check the calculation');
+    return { ok: true, value };
+  } catch (e) {
+    if (e instanceof CalcError) return { ok: false, error: e.message };
+    throw e;
   }
+}
 
-  while (ops.length > 0) {
-    const op = ops.pop()!;
-    if (op === ('(' as unknown as Op)) return { ok: false, error: 'Mismatched parentheses' };
-    output.push({ t: 'op', v: op });
-  }
+const openBrackets = (expr: string) =>
+  [...expr].reduce((n, ch) => n + (ch === '(' ? 1 : ch === ')' ? -1 : 0), 0);
 
-  // Evaluate RPN.
-  const stack: number[] = [];
-  for (const t of output) {
-    if (t.t === 'num') {
-      stack.push(t.v);
-      continue;
-    }
-    if (t.t === 'op') {
-      if (t.v === 'u-' || t.v === 'u+') {
-        const a = stack.pop();
-        if (a == null) return { ok: false, error: 'Invalid expression' };
-        stack.push(t.v === 'u-' ? -a : a);
-        continue;
-      }
+/** Drop a dangling operator and close open brackets: `(100+50*` becomes `(100+50)`. */
+function completeExpression(expr: string): string {
+  const trimmed = expr.replace(/[+\-*/(.]+$/, '');
+  return trimmed + ')'.repeat(Math.max(0, openBrackets(trimmed)));
+}
 
-      const b = stack.pop();
-      const a = stack.pop();
-      if (a == null || b == null) return { ok: false, error: 'Invalid expression' };
-      let r: number;
-      if (t.v === '+') r = a + b;
-      else if (t.v === '-') r = a - b;
-      else if (t.v === '*') r = a * b;
-      else {
-        if (b === 0) return { ok: false, error: 'Division by zero' };
-        r = a / b;
-      }
-      if (!Number.isFinite(r)) return { ok: false, error: 'Invalid result' };
-      stack.push(r);
-    }
-  }
-
-  if (stack.length !== 1) return { ok: false, error: 'Invalid expression' };
-  const value = stack[0]!;
+/** Money value of a possibly unfinished expression, rounded to 2 decimals. */
+export function evaluateAmount(expr: string): CalcResult {
+  const complete = completeExpression(expr);
+  if (!complete) return { ok: true, value: 0 };
+  const result = evaluateExpression(complete);
+  if (!result.ok) return result;
+  const value = Math.round((result.value + Number.EPSILON) * 100) / 100;
+  if (value < 0) return { ok: false, error: 'Amount can’t be below 0' };
   return { ok: true, value };
 }
 
+export function isCalculation(expr: string): boolean {
+  return /[+\-*/%(]/.test(expr);
+}
+
+export type CalcKey =
+  | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
+  | '.' | '+' | '-' | '*' | '/' | '%' | 'brackets' | 'back' | 'clear' | 'equals';
+
+/** Next expression after a key press. Presses that make no sense are ignored. */
+export function pressCalcKey(expr: string, key: CalcKey): string {
+  const last = expr.at(-1);
+
+  if (key === 'clear') return '';
+  if (key === 'back') return expr.slice(0, -1);
+  if (key === 'equals') {
+    const result = evaluateAmount(expr);
+    return result.ok && result.value > 0 ? String(result.value) : expr;
+  }
+  if (expr.length >= MAX_LENGTH) return expr;
+
+  if (isOperator(key)) {
+    if (!expr || last === '(') return expr;
+    if (isOperator(last) || last === '.') return expr.slice(0, -1) + key;
+    return expr + key;
+  }
+  if (key === '%') return isDigit(last) || last === ')' ? `${expr}%` : expr;
+  if (key === 'brackets') {
+    if (endsValue(last)) return openBrackets(expr) > 0 ? `${expr})` : `${expr}*(`;
+    return last === '.' ? expr : `${expr}(`;
+  }
+
+  // Digit or decimal point
+  if (last === ')' || last === '%') return `${expr}*${key === '.' ? '0.' : key}`;
+  const current = /[\d.]*$/.exec(expr)![0];
+  const [whole = '', decimals] = current.split('.');
+  if (key === '.') {
+    if (decimals != null) return expr;
+    return `${expr}${whole ? '' : '0'}.`;
+  }
+  if (decimals != null) return decimals.length >= 2 ? expr : expr + key;
+  if (whole === '0') return expr.slice(0, -1) + key;
+  return whole.length >= MAX_WHOLE_DIGITS ? expr : expr + key;
+}
+
+/** Reads `900/3` or `(500+400)/3` as a split of the whole amount. */
+export function readSplit(expr: string): { base: string; people: number } | null {
+  const match = /^(.+)\/(\d)$/.exec(expr);
+  if (!match) return null;
+  const base = match[1]!;
+  if (/^[\d.]+$/.test(base)) return { base, people: Number(match[2]) };
+  if (!base.startsWith('(') || !base.endsWith(')')) return null;
+  // The first bracket must close only at the very end.
+  for (let i = 1; i < base.length; i += 1) {
+    if (openBrackets(base.slice(0, i)) === 0) return null;
+  }
+  return { base: base.slice(1, -1), people: Number(match[2]) };
+}
+
+/** Split the amount between people. Choosing the current split again removes it. */
+export function toggleSplit(expr: string, people: number): string {
+  const current = readSplit(expr);
+  const base = current?.base ?? completeExpression(expr);
+  if (!base || current?.people === people) return base;
+  return `${/^[\d.]+$/.test(base) ? base : `(${base})`}/${people}`;
+}
+
+const SYMBOLS: Record<string, string> = { '+': ' + ', '-': ' − ', '*': ' × ', '/': ' ÷ ' };
+
+export function formatExpression(expr: string): string {
+  return expr.replace(/\d+(\.\d*)?|[+\-*/]/g, (part) => {
+    if (SYMBOLS[part]) return SYMBOLS[part];
+    const [whole = '', decimals] = part.split('.');
+    return Number(whole).toLocaleString() + (decimals != null ? `.${decimals}` : '');
+  });
+}
+
+/** Amount shown while typing: grouped, with decimals only when there are some. */
+export function formatAmountValue(value: number): string {
+  return value.toLocaleString(undefined, {
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}

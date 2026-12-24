@@ -4,6 +4,8 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // Small phones: the calculator must fit without scrolling
+      screens: { short: { raw: '(max-height: 740px)' } },
       colors: {
         app: 'var(--bg-app)',
         surface: 'var(--bg-surface)',

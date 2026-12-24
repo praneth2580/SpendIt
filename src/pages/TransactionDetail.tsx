@@ -7,7 +7,9 @@ import Button from '../components/ui/Button';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { deleteTransaction, updateTransaction } from '../store/appSlice';
 import { formatCurrency, formatTransactionDate, getCurrencySymbol } from '../lib/format';
-import { evaluateExpression } from '../lib/calc';
+import { evaluateAmount, formatAmountValue, formatExpression, isCalculation } from '../lib/calc';
+import AmountCalculator from '../components/AmountCalculator';
+import BottomSheet from '../components/BottomSheet';
 import {
   getLinkedRefundTotal,
   getRefundedByExpense,
@@ -66,7 +68,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const [payment, setPayment] = useState<{ method: PaymentMethod | undefined } | null>(null);
   const [refundKind, setRefundKind] = useState<RefundKind | null>(null);
   const [refundDrafts, setRefundDrafts] = useState<RefundLinkDraft[] | null>(null);
-  const [calculatorMode, setCalculatorMode] = useState(false);
+  const [showCalculator, setShowCalculator] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -96,12 +98,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const selectedAccount = accounts.find((a) => a.id === resolvedAccountId);
   const selectedFromAccount = accounts.find((a) => a.id === resolvedFromAccountId);
   const selectedToAccount = accounts.find((a) => a.id === resolvedToAccountId);
-  const calc = calculatorMode ? evaluateExpression(resolvedAmount) : null;
-  const resolvedNumericAmount = calculatorMode
-    ? calc && calc.ok
-      ? calc.value
-      : Number.NaN
-    : Number.parseFloat(resolvedAmount);
+  const amountResult = evaluateAmount(resolvedAmount);
+  const resolvedNumericAmount = amountResult.ok ? amountResult.value : Number.NaN;
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
 
   const resolvedPersonId = person ? person.id : transaction?.personId;
@@ -286,51 +284,29 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           </div>
 
           <div>
-            <label className="section-label mb-2 block" htmlFor="tx-amount">
+            <p id="tx-amount-label" className="section-label mb-2">
               Amount
-            </label>
-            <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface-2 px-4 py-3">
+            </p>
+            <button
+              type="button"
+              id="tx-amount"
+              aria-labelledby="tx-amount-label tx-amount"
+              onClick={() => setShowCalculator(true)}
+              className="w-full flex items-center gap-2 rounded-2xl border border-border bg-surface-2 px-4 py-3 text-left hover:bg-elevated transition-colors"
+            >
               <span className="text-muted text-[15px]">{currencySymbol}</span>
-              <input
-                id="tx-amount"
-                type="text"
-                inputMode="decimal"
-                value={resolvedAmount}
-                onChange={(event) => {
-                  if (calculatorMode) {
-                    setAmount(event.target.value.replace(/[^\d.+\-*/() ]/g, '').slice(0, 200));
-                    return;
-                  }
-
-                  const cleaned = event.target.value.replace(/[^\d.]/g, '');
-                  const [intPart, ...rest] = cleaned.split('.');
-                  const dec = rest.join('');
-                  setAmount(rest.length === 0 ? intPart : `${intPart}.${dec.slice(0, 2)}`);
-                }}
-                className="flex-1 bg-transparent text-fg text-h2 font-semibold tabular-nums outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setCalculatorMode((p) => !p)}
-                className={clsx(
-                  'shrink-0 px-2.5 py-1.5 rounded-xl text-[12px] font-semibold border transition-colors',
-                  calculatorMode
-                    ? 'bg-brand-muted border-brand/30 text-brand'
-                    : 'bg-surface-2 border-border text-muted hover:bg-elevated',
-                )}
-              >
-                Calc
-              </button>
-            </div>
-            {calculatorMode ? (
-              <p className="text-[12px] mt-2">
-                {calc && calc.ok ? (
-                  <span className="text-success tabular-nums">= {calc.value.toFixed(2)}</span>
-                ) : (
-                  <span className="text-amber-400">Enter a valid expression</span>
-                )}
-              </p>
-            ) : null}
+              <span className="min-w-0 flex-1">
+                <span className="block text-fg text-h2 font-semibold tabular-nums">
+                  {amountResult.ok ? formatAmountValue(amountResult.value) : '—'}
+                </span>
+                {isCalculation(resolvedAmount) ? (
+                  <span className="block text-muted text-[13px] tabular-nums truncate">
+                    {formatExpression(resolvedAmount)}
+                  </span>
+                ) : null}
+              </span>
+              <span className="material-symbols-outlined text-[20px] text-muted">calculate</span>
+            </button>
           </div>
 
           <div>
@@ -543,6 +519,22 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           </div>
         </form>
       </div>
+
+      <BottomSheet
+        open={showCalculator}
+        title="Amount"
+        onClose={() => setShowCalculator(false)}
+      >
+        <div className="px-4 pb-4">
+          <AmountCalculator
+            value={resolvedAmount}
+            onChange={setAmount}
+            onDone={() => setShowCalculator(false)}
+            doneLabel="Done"
+            currencySymbol={currencySymbol}
+          />
+        </div>
+      </BottomSheet>
 
       <ConfirmDialog
         open={showDeleteConfirm}

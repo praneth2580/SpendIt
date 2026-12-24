@@ -16,6 +16,7 @@ import { reconcileRefundLinks } from '../lib/refunds';
 import {
   buildTransactionFromRule,
   computeNextRunAt,
+  dayOfMonthAfterEdit,
   findMatchingTransaction,
   processRecurringRules,
 } from '../lib/recurring';
@@ -356,7 +357,7 @@ export const confirmRecurringPending = createAsyncThunk(
     } else {
       const created = buildTransactionFromRule(rule, dueAt);
       await saveTransaction(created);
-      txs = [created, ...txs];
+      txs = [created, ...txs.filter((t) => t.id !== created.id)];
     }
 
     const advanced = {
@@ -897,6 +898,7 @@ export const upsertRecurringRule = createAsyncThunk(
       endDate: payload.endDate || undefined,
       active: payload.active,
     };
+    nextRule.dayOfMonth = dayOfMonthAfterEdit(nextRule, existing);
 
     await saveRecurringRule(nextRule);
     const nextRules = existing

@@ -57,16 +57,17 @@ export default function RecurringImportSheet() {
     const dueAt = new Date(dueAtIso);
     const relaxed = {
       ...settings,
-      recurringMatchWindowDays: Math.max(settings.recurringMatchWindowDays ?? 1, 3),
       recurringAmountTolerancePercent: Math.max(
         settings.recurringAmountTolerancePercent ?? 5,
         15,
       ),
     };
+    // The person picks from these, so offer payments from further away than we'd match alone.
+    const windowDays = Math.max(settings.recurringMatchWindowDays ?? 1, 3);
     return transactions
       .filter((tx) => {
         if (tx.recurringRuleId) return false;
-        const match = findMatchingTransaction(rule, [tx], dueAt, relaxed);
+        const match = findMatchingTransaction(rule, [tx], dueAt, relaxed, windowDays);
         return Boolean(match);
       })
       .slice(0, 6);

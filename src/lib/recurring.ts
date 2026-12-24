@@ -7,14 +7,38 @@ import type {
 
 const MAX_MISSED_AUTO = 12;
 
-export function addMonths(date: Date, months: number): Date {
+export function addMonths(date: Date, months: number, day = date.getDate()): Date {
   const d = new Date(date);
-  const day = d.getDate();
   d.setDate(1);
   d.setMonth(d.getMonth() + months);
   const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   d.setDate(Math.min(day, maxDay));
   return d;
+}
+
+/** The intended day of the month for a rule saved before `dayOfMonth` existed. */
+function inferDayOfMonth(rule: RecurringRule, nextRunAt: Date): number {
+  const day = nextRunAt.getDate();
+  const lastDay = new Date(nextRunAt.getFullYear(), nextRunAt.getMonth() + 1, 0).getDate();
+  const startDay = Number(rule.startDate?.slice(8, 10));
+  // On a month's last day, a later start day means a short month cut the date.
+  return day === lastDay && startDay > day && startDay <= 31 ? startDay : day;
+}
+
+/** Keeps the intended day through edits, unless the next date itself was moved. */
+export function dayOfMonthAfterEdit(
+  rule: RecurringRule,
+  previous: RecurringRule | undefined,
+): number | undefined {
+  if (rule.cadence !== 'monthly') return undefined;
+  const next = new Date(rule.nextRunAt);
+  if (
+    previous?.dayOfMonth &&
+    new Date(previous.nextRunAt).toDateString() === next.toDateString()
+  ) {
+    return previous.dayOfMonth;
+  }
+  return next.getDate();
 }
 
 export function computeNextRunAt(rule: RecurringRule, from: Date): Date {
@@ -25,7 +49,7 @@ export function computeNextRunAt(rule: RecurringRule, from: Date): Date {
   } else if (rule.cadence === 'weekly') {
     next.setDate(next.getDate() + interval * 7);
   } else {
-    return addMonths(next, interval);
+    return addMonths(next, interval, rule.dayOfMonth);
   }
   return next;
 }
@@ -73,13 +97,25 @@ function accountsMatchRule(tx: Transaction, rule: RecurringRule): boolean {
   return tx.type === rule.type && tx.accountId === rule.accountId;
 }
 
+/**
+ * How many days a payment may be from its due date. Kept under half the time between
+ * payments, so one payment can never count for two due dates (a daily rule matches the
+ * same day only).
+ */
+export function matchWindowDays(rule: RecurringRule, settings: AppSettings): number {
+  const interval = Math.max(1, Math.floor(rule.interval));
+  const daysPerCadence = { daily: 1, weekly: 7, monthly: 28 }[rule.cadence];
+  const longest = Math.floor((interval * daysPerCadence - 1) / 2);
+  return Math.min(settings.recurringMatchWindowDays ?? 1, longest);
+}
+
 export function findMatchingTransaction(
   rule: RecurringRule,
   transactions: Transaction[],
   dueAt: Date,
   settings: AppSettings,
+  windowDays = matchWindowDays(rule, settings),
 ): Transaction | undefined {
-  const windowDays = settings.recurringMatchWindowDays ?? 1;
   const tolerance = settings.recurringAmountTolerancePercent ?? 5;
 
   const candidates = transactions.filter((tx) => {
@@ -108,18 +144,29 @@ export function hasFulfilledRun(
   dueAt: Date,
   settings: AppSettings,
 ): boolean {
-  const windowDays = settings.recurringMatchWindowDays ?? 1;
+  const windowDays = matchWindowDays(rule, settings);
+  const id = occurrenceId(rule, dueAt);
   return transactions.some((tx) => {
+    // Still this payment, even if its date was edited later.
+    if (tx.id === id) return true;
     if (tx.recurringRuleId !== rule.id) return false;
     return daysBetween(new Date(tx.createdAt), dueAt) <= windowDays;
   });
+}
+
+/**
+ * One id per rule and due date. The app can check for due payments twice at once (on opening
+ * and on resuming), and this makes both checks save the same payment instead of two.
+ */
+function occurrenceId(rule: RecurringRule, dueAt: Date): string {
+  return `${rule.id}-${dueAt.getTime()}`;
 }
 
 export function buildTransactionFromRule(rule: RecurringRule, runAt: Date): Transaction {
   const createdAt = runAt.toISOString();
   if (rule.type === 'transfer') {
     return {
-      id: crypto.randomUUID(),
+      id: occurrenceId(rule, runAt),
       merchant: rule.name.trim() || 'Transfer',
       createdAt,
       amount: Math.abs(rule.amount),
@@ -132,7 +179,7 @@ export function buildTransactionFromRule(rule: RecurringRule, runAt: Date): Tran
     };
   }
   return {
-    id: crypto.randomUUID(),
+    id: occurrenceId(rule, runAt),
     merchant: rule.name.trim() || (rule.type === 'income' ? 'Income' : 'Expense'),
     createdAt,
     amount: rule.type === 'expense' ? -Math.abs(rule.amount) : Math.abs(rule.amount),
@@ -151,7 +198,7 @@ export function createPendingInstance(
   suggestedMatchId?: string,
 ): PendingRecurringInstance {
   return {
-    id: `${rule.id}-${dueAt.getTime()}`,
+    id: occurrenceId(rule, dueAt),
     ruleId: rule.id,
     dueAt: dueAt.toISOString(),
     suggestedMatchId,
@@ -194,6 +241,7 @@ export function processRecurringRules(
 
     let nextRunAt = new Date(rule.nextRunAt);
     if (Number.isNaN(nextRunAt.getTime())) continue;
+    if (rule.cadence === 'monthly') rule.dayOfMonth ??= inferDayOfMonth(rule, nextRunAt);
 
     let autoCreated = 0;
 

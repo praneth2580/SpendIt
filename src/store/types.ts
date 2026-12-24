@@ -193,6 +193,8 @@ export interface RecurringRule {
   interval: number;
   startDate: string; // ISO date (yyyy-mm-dd)
   nextRunAt: string; // ISO datetime
+  /** Monthly rules: the intended day (1-31). Shorter months use their last day. */
+  dayOfMonth?: number;
   endDate?: string; // ISO date (yyyy-mm-dd)
   active: boolean;
 }

@@ -1,19 +1,18 @@
 import { useMemo, useState } from 'react';
+import clsx from 'clsx';
+import { useSearchParams } from 'react-router-dom';
 import { useAppSelector } from '../store/hooks';
-import {
-  computeMonthlyIncome,
-  getAccountMap,
-  getCategoryMap,
-} from '../lib/aggregates';
-import { formatCurrency, groupTransactionsByDate } from '../lib/format';
+import { useTransactionRow } from '../hooks/useTransactionRow';
+import { formatCurrency } from '../lib/format';
 import { PAYMENT_METHODS, parsePaymentMethod } from '../lib/payment';
-import { getRefundedByExpense } from '../lib/refunds';
+import { getLinkedRefundTotal, getNetExpense, getRefundedByExpense } from '../lib/refunds';
 import EmptyState from '../components/EmptyState';
-import TransactionRow, { StatCard } from '../components/FinanceCards';
+import PageHeader from '../components/PageHeader';
+import TransactionRow from '../components/TransactionRow';
 import Card from '../components/ui/Card';
 import BottomSheet from '../components/BottomSheet';
 import Button from '../components/ui/Button';
-import { useSearchParams } from 'react-router-dom';
+import type { Transaction } from '../store/types';
 import {
   applyTransactionFilters,
   defaultTransactionFilters,
@@ -24,11 +23,61 @@ import {
   type TransactionFilters,
 } from '../lib/transactionFilters';
 
+const PAGE_SIZE = 100;
+
+const TYPES = [
+  { value: 'all', label: 'All' },
+  { value: 'expense', label: 'Spent' },
+  { value: 'income', label: 'Received' },
+  { value: 'transfer', label: 'Moved' },
+] as const;
+
+/** Filters set in the sheet, not counting search and type, which show on the page. */
+function countSheetFilters(f: TransactionFilters): number {
+  return [
+    f.preset !== 'all',
+    f.categoryId,
+    f.accountId,
+    f.fromAccountId,
+    f.toAccountId,
+    f.personId,
+    f.paymentMethod,
+    f.amountMin != null,
+    f.amountMax != null,
+    f.recurring && f.recurring !== 'all',
+  ].filter(Boolean).length;
+}
+
+type Day = { key: string; date: Date; items: Transaction[] };
+type Month = { key: string; date: Date; days: Day[] };
+
+/** Expects newest first. */
+function groupByMonthAndDay(transactions: Transaction[]): Month[] {
+  const months: Month[] = [];
+  for (const tx of transactions) {
+    const date = new Date(tx.createdAt);
+    const monthKey = `${date.getFullYear()}-${date.getMonth()}`;
+    const dayKey = `${monthKey}-${date.getDate()}`;
+    let month = months.at(-1);
+    if (month?.key !== monthKey) {
+      month = { key: monthKey, date, days: [] };
+      months.push(month);
+    }
+    let day = month!.days.at(-1);
+    if (day?.key !== dayKey) {
+      day = { key: dayKey, date, items: [] };
+      month!.days.push(day);
+    }
+    day!.items.push(tx);
+  }
+  return months;
+}
+
 export default function Transactions() {
-  const { transactions, settings, categories, accounts, people, user } = useAppSelector(
+  const { transactions, settings, categories, accounts, people } = useAppSelector(
     (state) => state.app,
   );
-  const currency = settings.currency;
+  const rowProps = useTransactionRow();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeFilters = useMemo(
     () => sanitizeTransactionFilters(parseTransactionFiltersFromSearchParams(searchParams)),
@@ -36,146 +85,198 @@ export default function Transactions() {
   );
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<TransactionFilters>(activeFilters);
+  const [query, setQuery] = useState(activeFilters.q ?? '');
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
-  const categoryMap = useMemo(() => getCategoryMap(categories), [categories]);
-  const accountMap = useMemo(() => getAccountMap(accounts), [accounts]);
-  const filteredTransactions = useMemo(
+  const filtered = useMemo(
     () => applyTransactionFilters(transactions, activeFilters, people),
     [transactions, activeFilters, people],
   );
-  const personMap = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
-  const refundedByExpense = useMemo(() => getRefundedByExpense(transactions), [transactions]);
-  const groupedTransactions = useMemo(
-    () => groupTransactionsByDate(filteredTransactions),
-    [filteredTransactions],
-  );
-  const monthlyIncome = useMemo(
-    () => computeMonthlyIncome(filteredTransactions),
-    [filteredTransactions],
-  );
-  const hasActiveFilters = useMemo(() => {
-    const d = defaultTransactionFilters();
-    const f = activeFilters;
-    return (
-      f.preset !== d.preset ||
-      (f.q ?? '') !== (d.q ?? '') ||
-      (f.type ?? 'all') !== (d.type ?? 'all') ||
-      (f.categoryId ?? '') !== (d.categoryId ?? '') ||
-      (f.accountId ?? '') !== (d.accountId ?? '') ||
-      (f.fromAccountId ?? '') !== (d.fromAccountId ?? '') ||
-      (f.toAccountId ?? '') !== (d.toAccountId ?? '') ||
-      (f.paymentMethod ?? '') !== (d.paymentMethod ?? '') ||
-      (f.personId ?? '') !== (d.personId ?? '') ||
-      (f.amountMin ?? null) !== (d.amountMin ?? null) ||
-      (f.amountMax ?? null) !== (d.amountMax ?? null) ||
-      (f.start ?? '') !== (d.start ?? '') ||
-      (f.end ?? '') !== (d.end ?? '') ||
-      (f.recurring ?? 'all') !== (d.recurring ?? 'all')
+  const months = useMemo(() => groupByMonthAndDay(filtered.slice(0, limit)), [filtered, limit]);
+  // Totals cover the whole month, even when some of its rows are not loaded yet.
+  const monthTotals = useMemo(() => {
+    const refunded = getRefundedByExpense(transactions);
+    const totals = new Map<string, { spent: number; received: number }>();
+    for (const tx of filtered) {
+      const date = new Date(tx.createdAt);
+      const key = `${date.getFullYear()}-${date.getMonth()}`;
+      const total = totals.get(key) ?? { spent: 0, received: 0 };
+      if (tx.type === 'expense') total.spent += getNetExpense(tx, refunded);
+      if (tx.type === 'income') total.received += tx.amount - getLinkedRefundTotal(tx);
+      totals.set(key, total);
+    }
+    return totals;
+  }, [filtered, transactions]);
+
+  const sheetFilters = countSheetFilters(activeFilters);
+  const today = new Date();
+  const money = (value: number) =>
+    formatCurrency(value, settings.currency, { maximumFractionDigits: 0 });
+
+  const applyFilters = (next: TransactionFilters) => {
+    setLimit(PAGE_SIZE);
+    setSearchParams(
+      writeTransactionFiltersToSearchParams(searchParams, sanitizeTransactionFilters(next)),
+      { replace: true },
     );
-  }, [activeFilters]);
+  };
+  const clearAll = () => {
+    setQuery('');
+    setSearchParams(new URLSearchParams(), { replace: true });
+  };
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="page-title">Transactions</h1>
-          <p className="text-muted text-[14px] mt-1">
-            {filteredTransactions.length} of {transactions.length}
-          </p>
+      <PageHeader title="Activity" />
+
+      <div className="flex flex-col gap-3">
+        <div className="flex gap-2">
+          <label className="relative min-w-0 flex-1">
+            <span aria-hidden="true" className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[20px] text-muted">
+              search
+            </span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                applyFilters({ ...activeFilters, q: event.target.value });
+              }}
+              placeholder="Search names and people"
+              aria-label="Search transactions"
+              className="input-field !bg-surface !pl-11"
+            />
+          </label>
+          <Button
+            variant="secondary"
+            className={clsx('!h-auto shrink-0', sheetFilters === 0 && '!bg-surface')}
+            onClick={() => {
+              setDraftFilters(activeFilters);
+              setFilterSheetOpen(true);
+            }}
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">tune</span>
+            {sheetFilters > 0 ? `Filters (${sheetFilters})` : 'Filters'}
+          </Button>
         </div>
-        <Button
-          variant={hasActiveFilters ? 'secondary' : 'ghost'}
-          onClick={() => {
-            setDraftFilters(activeFilters);
-            setFilterSheetOpen(true);
-          }}
-        >
-          <span className="material-symbols-outlined text-[18px]">tune</span>
-          Filters{hasActiveFilters ? ' •' : ''}
-        </Button>
+        <div className="flex gap-2" role="group" aria-label="Type">
+          {TYPES.map(({ value, label }) => {
+            const active = (activeFilters.type ?? 'all') === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  applyFilters({
+                    ...activeFilters,
+                    type: value,
+                    // These only apply to one type.
+                    categoryId: value === 'expense' ? activeFilters.categoryId : undefined,
+                    fromAccountId: undefined,
+                    toAccountId: undefined,
+                  })
+                }
+                className={clsx(
+                  'h-10 rounded-xl px-3.5 text-[15px] transition-colors',
+                  active
+                    ? 'bg-brand text-brand-fg font-semibold'
+                    : 'text-muted font-medium hover:bg-surface',
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {filteredTransactions.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3">
-          <StatCard
-            label="Income"
-            value={formatCurrency(monthlyIncome, currency, { maximumFractionDigits: 0 })}
-            accent="success"
+      {filtered.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={transactions.length === 0 ? 'receipt_long' : 'search_off'}
+            title={transactions.length === 0 ? 'Nothing here yet' : 'Nothing matches'}
+            description={
+              transactions.length === 0
+                ? 'Add what you spent today to get started.'
+                : 'Try a different search or clear the filters.'
+            }
+            action={
+              transactions.length === 0 ? { label: 'Add transaction', to: '/add' } : undefined
+            }
           />
-          <StatCard
-            label="Expenses"
-            value={formatCurrency(user.monthlySpent, currency, { maximumFractionDigits: 0 })}
-          />
-        </div>
-      ) : null}
-
-      <Card padding="none" className="overflow-hidden">
-        {filteredTransactions.length === 0 ? (
-          <div>
-            <EmptyState
-              icon="receipt_long"
-              title={transactions.length === 0 ? 'No transactions' : 'No matches'}
-              description={
-                transactions.length === 0
-                  ? 'Start tracking by adding your first entry.'
-                  : 'Try adjusting your filters to see more results.'
-              }
-              action={transactions.length === 0 ? { label: 'Add transaction', to: '/add' } : undefined}
-            />
-            {transactions.length > 0 ? (
-              <div className="px-4 pb-6 flex justify-center">
-                <Button
-                  variant="secondary"
-                  onClick={() => setSearchParams(new URLSearchParams(), { replace: true })}
-                >
-                  Clear filters
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          groupedTransactions.map(([label, items]) => (
-            <div key={label}>
-              <div className="px-4 py-2.5 bg-surface-2 border-b border-border">
-                <span className="section-label">{label}</span>
-              </div>
-              <div className="px-3 py-1">
-                {items.map((transaction) => (
-                  <TransactionRow
-                    key={transaction.id}
-                    transaction={transaction}
-                    currency={currency}
-                    category={
-                      transaction.categoryId
-                        ? categoryMap.get(transaction.categoryId)
-                        : undefined
-                    }
-                    account={
-                      transaction.accountId ? accountMap.get(transaction.accountId) : undefined
-                    }
-                    fromAccount={
-                      transaction.fromAccountId
-                        ? accountMap.get(transaction.fromAccountId)
-                        : undefined
-                    }
-                    toAccount={
-                      transaction.toAccountId
-                        ? accountMap.get(transaction.toAccountId)
-                        : undefined
-                    }
-                    person={
-                      transaction.personId ? personMap.get(transaction.personId) : undefined
-                    }
-                    refundedAmount={refundedByExpense.get(transaction.id)}
-                    showChevron
-                    to={`/transactions/${transaction.id}`}
-                  />
-                ))}
-              </div>
+          {transactions.length > 0 ? (
+            <div className="flex justify-center pb-4">
+              <Button variant="secondary" onClick={clearAll}>
+                Clear search and filters
+              </Button>
             </div>
-          ))
-        )}
-      </Card>
+          ) : null}
+        </Card>
+      ) : (
+        months.map((month) => {
+          const total = monthTotals.get(month.key)!;
+          return (
+            <section key={month.key}>
+              <div className="flex items-baseline justify-between gap-3 px-1 mb-2">
+                <h2 className="text-h2 font-semibold text-fg">
+                  {month.date.toLocaleDateString('en-US', {
+                    month: 'long',
+                    year:
+                      month.date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+                  })}
+                </h2>
+                <p className="text-[15px] tabular-nums text-muted">
+                  {total.received > 0 ? (
+                    <span className="text-success">+{money(total.received)}</span>
+                  ) : null}
+                  {total.spent > 0 ? <span className="ml-3">{money(total.spent)} spent</span> : null}
+                </p>
+              </div>
+              <Card padding="none" className="divide-y divide-border">
+                {month.days.map((day) => {
+                  const isToday = day.date.toDateString() === today.toDateString();
+                  return (
+                    <div key={day.key} className="flex gap-1 py-2 pl-3 pr-2">
+                      <h3
+                        className="w-11 shrink-0 pt-2.5 text-center"
+                        aria-label={day.date.toLocaleDateString('en-GB', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                        })}
+                      >
+                        <span
+                          className={clsx(
+                            'mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[18px] font-semibold tabular-nums leading-none',
+                            isToday ? 'bg-today text-[#10231c]' : 'text-fg',
+                          )}
+                        >
+                          {day.date.getDate()}
+                        </span>
+                        <span className="block text-muted text-[14px] font-normal">
+                          {day.date.toLocaleDateString('en-US', { weekday: 'short' })}
+                        </span>
+                      </h3>
+                      <div className="min-w-0 flex-1">
+                        {day.items.map((tx) => (
+                          <TransactionRow key={tx.id} {...rowProps(tx)} showDate={false} />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </Card>
+            </section>
+          );
+        })
+      )}
+
+      {filtered.length > limit ? (
+        <Button variant="secondary" fullWidth onClick={() => setLimit((n) => n + PAGE_SIZE)}>
+          Show older transactions
+        </Button>
+      ) : null}
 
       <BottomSheet
         open={filterSheetOpen}
@@ -186,7 +287,7 @@ export default function Transactions() {
         <div className="px-5 pb-5 flex flex-col gap-5">
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Date</span>
+              <span className="text-fg text-[14px] font-medium">Date</span>
               <select
                 className="input-field"
                 value={draftFilters.preset}
@@ -211,7 +312,7 @@ export default function Transactions() {
             </label>
 
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Type</span>
+              <span className="text-fg text-[14px] font-medium">Type</span>
               <select
                 className="input-field"
                 value={draftFilters.type ?? 'all'}
@@ -241,7 +342,7 @@ export default function Transactions() {
           {draftFilters.preset === 'custom' ? (
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">From</span>
+                <span className="text-fg text-[14px] font-medium">From</span>
                 <input
                   type="date"
                   className="input-field"
@@ -250,7 +351,7 @@ export default function Transactions() {
                 />
               </label>
               <label className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">To</span>
+                <span className="text-fg text-[14px] font-medium">To</span>
                 <input
                   type="date"
                   className="input-field"
@@ -261,19 +362,9 @@ export default function Transactions() {
             </div>
           ) : null}
 
-          <label className="flex flex-col gap-2">
-            <span className="text-fg text-[13px] font-medium">Search</span>
-            <input
-              className="input-field"
-              placeholder="Merchant, note or person…"
-              value={draftFilters.q ?? ''}
-              onChange={(e) => setDraftFilters((prev) => ({ ...prev, q: e.target.value }))}
-            />
-          </label>
-
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Min amount</span>
+              <span className="text-fg text-[14px] font-medium">Min amount</span>
               <input
                 type="number"
                 min="0"
@@ -289,7 +380,7 @@ export default function Transactions() {
               />
             </label>
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Max amount</span>
+              <span className="text-fg text-[14px] font-medium">Max amount</span>
               <input
                 type="number"
                 min="0"
@@ -309,7 +400,7 @@ export default function Transactions() {
           {draftFilters.type !== 'transfer' ? (
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">Account</span>
+                <span className="text-fg text-[14px] font-medium">Account</span>
                 <select
                   className="input-field"
                   value={draftFilters.accountId ?? ''}
@@ -329,7 +420,7 @@ export default function Transactions() {
                 </select>
               </label>
               <label className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">Category</span>
+                <span className="text-fg text-[14px] font-medium">Category</span>
                 <select
                   className="input-field"
                   value={draftFilters.categoryId ?? ''}
@@ -349,14 +440,14 @@ export default function Transactions() {
                   ))}
                 </select>
                 {draftFilters.type !== 'expense' ? (
-                  <span className="text-subtle text-[12px]">Category applies to expenses only.</span>
+                  <span className="text-subtle text-[13px]">Category applies to expenses only.</span>
                 ) : null}
               </label>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">From account</span>
+                <span className="text-fg text-[14px] font-medium">From account</span>
                 <select
                   className="input-field"
                   value={draftFilters.fromAccountId ?? ''}
@@ -376,7 +467,7 @@ export default function Transactions() {
                 </select>
               </label>
               <label className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">To account</span>
+                <span className="text-fg text-[14px] font-medium">To account</span>
                 <select
                   className="input-field"
                   value={draftFilters.toAccountId ?? ''}
@@ -396,7 +487,7 @@ export default function Transactions() {
                 </select>
               </label>
               <label className="flex flex-col gap-2 col-span-2">
-                <span className="text-fg text-[13px] font-medium">Any account</span>
+                <span className="text-fg text-[14px] font-medium">Any account</span>
                 <select
                   className="input-field"
                   value={draftFilters.accountId ?? ''}
@@ -414,7 +505,7 @@ export default function Transactions() {
                     </option>
                   ))}
                 </select>
-                <span className="text-subtle text-[12px]">
+                <span className="text-subtle text-[13px]">
                   Matches either “from” or “to”. Use the fields above to match specifically.
                 </span>
               </label>
@@ -423,7 +514,7 @@ export default function Transactions() {
 
           {draftFilters.type !== 'transfer' ? (
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Payment method</span>
+              <span className="text-fg text-[14px] font-medium">Payment method</span>
               <select
                 className="input-field"
                 value={draftFilters.paymentMethod ?? ''}
@@ -446,7 +537,7 @@ export default function Transactions() {
 
           {draftFilters.type !== 'transfer' && people.length > 0 ? (
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Person</span>
+              <span className="text-fg text-[14px] font-medium">Person</span>
               <select
                 className="input-field"
                 value={draftFilters.personId ?? ''}
@@ -470,7 +561,7 @@ export default function Transactions() {
               variant="ghost"
               fullWidth
               onClick={() => {
-                setDraftFilters(defaultTransactionFilters());
+                setDraftFilters({ ...defaultTransactionFilters(), q: activeFilters.q });
               }}
             >
               Clear
@@ -479,12 +570,7 @@ export default function Transactions() {
               type="button"
               fullWidth
               onClick={() => {
-                const sanitized = sanitizeTransactionFilters(draftFilters);
-                const nextParams = writeTransactionFiltersToSearchParams(
-                  searchParams,
-                  sanitized,
-                );
-                setSearchParams(nextParams, { replace: true });
+                applyFilters(draftFilters);
                 setFilterSheetOpen(false);
               }}
             >

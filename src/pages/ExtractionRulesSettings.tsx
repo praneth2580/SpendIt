@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import PageHeader from '../components/PageHeader';
 import clsx from 'clsx';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { deleteExtractionRule, reorderExtractionRules } from '../store/appSlice';
@@ -25,7 +25,7 @@ function actionSummary(rule: ExtractionRule, categoryName?: string, accountName?
   if (rule.promptAccount) prompts.push('account');
   if (rule.promptNote) prompts.push('note');
   if (prompts.length > 0) parts.push(`ask: ${prompts.join(', ')}`);
-  return parts.length > 0 ? parts.join(' · ') : 'No defaults — prompt only';
+  return parts.length > 0 ? parts.join(', ') : 'ask for everything';
 }
 
 export default function ExtractionRulesSettings() {
@@ -66,68 +66,19 @@ export default function ExtractionRulesSettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link
-          to="/settings"
-          className="inline-flex items-center gap-1 text-brand text-[13px] font-medium mb-3"
-        >
-          <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-          Settings
-        </Link>
-        <h1 className="page-title">Extraction rules</h1>
-        <p className="text-muted text-[14px] mt-1">
-          Match incoming SMS and set category, account, and what to ask when importing.
-        </p>
-      </div>
-
-      <Card>
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <h2 className="text-h2 font-semibold text-fg">How it works</h2>
+      <PageHeader
+        title="SMS rules"
+        back={{ to: '/settings/sms', label: 'Back to bank SMS' }}
+        actions={
           <Button size="sm" onClick={openCreate}>
-            <span className="material-symbols-outlined text-[18px]">add</span>
             Add rule
           </Button>
-        </div>
-        <p className="text-muted text-[13px] leading-relaxed">
-          Rules are checked top to bottom. The first match wins. Set defaults for category and
-          account, or enable &quot;Always ask&quot; to show that field when you confirm a
-          transaction.
-        </p>
-      </Card>
+        }
+      />
 
-      <Card>
-        <h2 className="text-h2 font-semibold text-fg mb-1">UPI SMS templates</h2>
-        <p className="text-muted text-[13px] mb-4">
-          Common Indian bank / UPI formats. Tap to pre-fill a rule, then adjust patterns and
-          defaults.
-        </p>
-        <div className="flex flex-col gap-3">
-          {EXTRACTION_RULE_TEMPLATES.map((template) => (
-            <div
-              key={template.id}
-              className="rounded-2xl border border-border bg-surface-2 p-3 flex flex-col gap-2"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="text-fg font-medium text-[14px]">{template.title}</h3>
-                  <p className="text-muted text-[12px] mt-1">{template.description}</p>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => openFromTemplate(template)}>
-                  Use
-                </Button>
-              </div>
-              <p className="text-subtle text-[11px] font-mono leading-relaxed line-clamp-2">
-                {template.sampleSms}
-              </p>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-h2 font-semibold text-fg">Your rules</h2>
-        <span className="text-muted text-[13px]">{extractionRules.length} active</span>
-      </div>
+      <p className="text-muted text-[15px]">
+        The first rule that matches a message sets its category and account.
+      </p>
 
       {extractionRules.length === 0 ? (
         <Card>
@@ -150,7 +101,7 @@ export default function ExtractionRulesSettings() {
                       <h3 className="text-fg font-semibold">{rule.name}</h3>
                       <span
                         className={clsx(
-                          'text-[11px] px-2 py-0.5 rounded-full border',
+                          'text-[13px] px-2 py-0.5 rounded-full border',
                           rule.enabled
                             ? 'border-success/30 text-success bg-success-muted'
                             : 'border-border text-muted bg-surface-2',
@@ -158,13 +109,12 @@ export default function ExtractionRulesSettings() {
                       >
                         {rule.enabled ? 'On' : 'Off'}
                       </span>
-                      <span className="text-subtle text-[11px]">Priority {rule.priority}</span>
                     </div>
-                    <p className="text-muted text-[12px] mt-2">
+                    <p className="text-muted text-[13px] mt-2">
                       <span className="text-subtle">If </span>
                       {describeRuleMatch(rule)}
                     </p>
-                    <p className="text-fg text-[13px] mt-2">
+                    <p className="text-fg text-[14px] mt-2">
                       <span className="text-subtle">Then </span>
                       {actionSummary(rule, category?.name, account?.name)}
                     </p>
@@ -177,7 +127,7 @@ export default function ExtractionRulesSettings() {
                       className="h-8 w-8 rounded-lg border border-border text-muted disabled:opacity-30"
                       aria-label="Move up"
                     >
-                      <span className="material-symbols-outlined text-[18px]">arrow_upward</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_upward</span>
                     </button>
                     <button
                       type="button"
@@ -186,7 +136,7 @@ export default function ExtractionRulesSettings() {
                       className="h-8 w-8 rounded-lg border border-border text-muted disabled:opacity-30"
                       aria-label="Move down"
                     >
-                      <span className="material-symbols-outlined text-[18px]">arrow_downward</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_downward</span>
                     </button>
                   </div>
                 </div>
@@ -207,6 +157,31 @@ export default function ExtractionRulesSettings() {
           })}
         </div>
       )}
+
+      <section>
+        <h2 className="text-h2 font-semibold text-fg px-1">Start from an example</h2>
+        <p className="text-muted text-[15px] px-1 mb-2">Common Indian bank and UPI messages.</p>
+        <Card padding="none" className="p-2">
+          {EXTRACTION_RULE_TEMPLATES.map((template) => (
+            <div key={template.id} className="flex items-center gap-3 px-2 py-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-fg text-[16px] font-medium">
+                  {template.title.replace(' — ', ': ')}
+                </h3>
+                <p className="text-muted text-[14px]">{template.description.replace(' — ', ', ')}</p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label={`Use ${template.title}`}
+                onClick={() => openFromTemplate(template)}
+              >
+                Use
+              </Button>
+            </div>
+          ))}
+        </Card>
+      </section>
 
       <BottomSheet
         open={showForm}

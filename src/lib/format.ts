@@ -52,15 +52,17 @@ export function formatCurrency(
   currency: string,
   options?: { showSign?: boolean; maximumFractionDigits?: number },
 ): string {
+  // Whole amounts drop ".00"; it only adds noise in lists.
+  const whole = options?.maximumFractionDigits === 0 || Number.isInteger(amount);
   const formatted = Math.abs(amount).toLocaleString(undefined, {
     style: 'currency',
     currency,
     maximumFractionDigits: options?.maximumFractionDigits ?? 2,
-    minimumFractionDigits: options?.maximumFractionDigits === 0 ? 0 : 2,
+    minimumFractionDigits: whole ? 0 : 2,
   });
 
   if (!options?.showSign || amount === 0) return formatted;
-  return `${amount > 0 ? '+' : '-'}${formatted}`;
+  return `${amount > 0 ? '+' : '−'}${formatted}`;
 }
 
 export function getCurrencySymbol(currency: string): string {
@@ -94,4 +96,14 @@ export function getCurrentMonthLabel(referenceDate = new Date()): string {
     month: 'long',
     year: 'numeric',
   });
+}
+
+export function toDatetimeLocalValue(isoDate: string): string {
+  const date = new Date(isoDate);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function fromDatetimeLocalValue(value: string): string {
+  return new Date(value).toISOString();
 }

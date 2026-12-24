@@ -1,3 +1,5 @@
+import { syncStatusBarStyle } from './capacitor';
+
 export type ThemeMode = 'dark' | 'light' | 'system';
 
 const THEME_CACHE_KEY = 'spendt-theme';
@@ -19,8 +21,9 @@ export function applyTheme(mode: ThemeMode) {
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', resolved === 'dark' ? '#09090b' : '#f4f4f5');
+    meta.setAttribute('content', resolved === 'dark' ? '#0c1512' : '#ebf0ec');
   }
+  void syncStatusBarStyle();
 }
 
 export function initThemeFromCache() {
@@ -34,4 +37,5 @@ export function initThemeFromCache() {
     // ignore
   }
   document.documentElement.classList.add('dark');
+  void syncStatusBarStyle();
 }

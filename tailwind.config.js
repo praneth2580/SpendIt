@@ -1,3 +1,11 @@
+// Lets classes like bg-brand/30 work with CSS-variable colours.
+const color =
+  (name) =>
+  ({ opacityValue }) =>
+    opacityValue === undefined || String(opacityValue).startsWith('var(')
+      ? `var(${name})`
+      : `color-mix(in srgb, var(${name}) ${Number(opacityValue) * 100}%, transparent)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
@@ -7,32 +15,34 @@ export default {
       // Small phones: the calculator must fit without scrolling
       screens: { short: { raw: '(max-height: 740px)' } },
       colors: {
-        app: 'var(--bg-app)',
-        surface: 'var(--bg-surface)',
-        'surface-2': 'var(--bg-surface-2)',
-        elevated: 'var(--bg-elevated)',
-        fg: 'var(--text-primary)',
-        muted: 'var(--text-muted)',
-        subtle: 'var(--text-subtle)',
-        border: 'var(--border-default)',
-        'border-strong': 'var(--border-strong)',
+        app: color('--bg-app'),
+        surface: color('--bg-surface'),
+        'surface-2': color('--bg-surface-2'),
+        elevated: color('--bg-elevated'),
+        fg: color('--text-primary'),
+        muted: color('--text-muted'),
+        subtle: color('--text-subtle'),
+        border: color('--border-default'),
+        'border-strong': color('--border-strong'),
         brand: {
-          DEFAULT: 'var(--brand)',
-          fg: 'var(--brand-fg)',
-          muted: 'var(--brand-muted)',
+          DEFAULT: color('--brand'),
+          fg: color('--brand-fg'),
+          muted: color('--brand-muted'),
         },
+        hero: color('--hero'),
+        today: color('--today'),
         success: {
-          DEFAULT: 'var(--success)',
-          muted: 'var(--success-muted)',
+          DEFAULT: color('--success'),
+          muted: color('--success-muted'),
         },
         danger: {
-          DEFAULT: 'var(--danger)',
-          muted: 'var(--danger-muted)',
+          DEFAULT: color('--danger'),
+          muted: color('--danger-muted'),
         },
         accent: {
-          violet: 'var(--accent-violet)',
-          emerald: 'var(--accent-emerald)',
-          amber: 'var(--accent-amber)',
+          violet: color('--accent-violet'),
+          emerald: color('--accent-emerald'),
+          amber: color('--accent-amber'),
         },
       },
       boxShadow: {
@@ -46,12 +56,12 @@ export default {
         '4xl': '1.5rem',
       },
       fontFamily: {
-        sans: ['"DM Sans"', 'Inter', 'system-ui', 'sans-serif'],
-        display: ['"DM Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['"Anek Latin"', 'system-ui', 'sans-serif'],
+        display: ['"Anek Latin"', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         display: ['2.5rem', { lineHeight: '1.05', letterSpacing: '-0.03em', fontWeight: '700' }],
-        h1: ['1.625rem', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
+        h1: ['1.625rem', { lineHeight: '1.2', letterSpacing: '-0.01em', fontWeight: '600' }],
         h2: ['1.125rem', { lineHeight: '1.35', letterSpacing: '-0.01em', fontWeight: '600' }],
         caption: ['0.6875rem', { lineHeight: '1', letterSpacing: '0.08em', fontWeight: '600' }],
       },

@@ -49,12 +49,12 @@ export default function BottomSheet({
         aria-label="Close"
       />
 
-      <div className="absolute inset-x-0 bottom-0 flex justify-center px-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <div className="absolute inset-x-0 bottom-0 flex justify-center">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby={title ? titleId : undefined}
-          className={`${maxWidthClassName} w-full bg-surface border border-border rounded-t-[1.75rem] shadow-float overflow-hidden animate-[sheetUp_220ms_ease-out]`}
+          className={`${maxWidthClassName} w-full bg-surface rounded-t-3xl shadow-float overflow-hidden pb-[env(safe-area-inset-bottom)] animate-[sheetUp_220ms_ease-out]`}
         >
           <div className="px-5 pt-4 pb-2">
             <div className="mx-auto h-1 w-10 rounded-full bg-border-strong" />
@@ -69,7 +69,7 @@ export default function BottomSheet({
                   className="h-9 w-9 rounded-xl hover:bg-surface-2 active:bg-elevated transition-colors flex items-center justify-center"
                   aria-label="Close sheet"
                 >
-                  <span className="material-symbols-outlined text-[20px] text-muted">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-muted">
                     close
                   </span>
                 </button>

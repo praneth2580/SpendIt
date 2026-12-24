@@ -218,6 +218,12 @@ function applyRecurringSyncToState(
   };
 }
 
+function sortNewestFirst(transactions: Transaction[]): Transaction[] {
+  return [...transactions].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
 export const hydrateApp = createAsyncThunk('app/hydrate', loadAppState);
 
 /** Re-check due recurring rules (e.g. after resume from background or notification tap). */
@@ -259,19 +265,23 @@ export const clearAppData = createAsyncThunk('app/clearAppData', async () => {
 export const addTransaction = createAsyncThunk(
   'app/addTransaction',
   async (
-    transaction: Omit<Transaction, 'id' | 'createdAt'>,
+    /** `createdAt` defaults to now */
+    transaction: Omit<Transaction, 'id' | 'createdAt'> & { createdAt?: string },
     { getState },
   ) => {
     const state = getState() as { app: AppDataState };
-    const reconciled = reconcileRefundLinks([
-      { ...transaction, id: uuidv4(), createdAt: new Date().toISOString() },
-      ...state.app.transactions,
-    ]);
-    const nextTransaction = reconciled.transactions[0]!;
+    const id = uuidv4();
+    const reconciled = reconcileRefundLinks(
+      sortNewestFirst([
+        { ...transaction, id, createdAt: transaction.createdAt ?? new Date().toISOString() },
+        ...state.app.transactions,
+      ]),
+    );
+    const nextTransaction = reconciled.transactions.find((t) => t.id === id)!;
 
     await saveTransaction(nextTransaction);
 
-    let txs = [nextTransaction, ...state.app.transactions];
+    let txs = reconciled.transactions;
     let rules = state.app.recurringRules;
     let queue = state.app.pendingRecurringQueue;
 
@@ -284,7 +294,7 @@ export const addTransaction = createAsyncThunk(
         if (match) {
           const updated = { ...nextTransaction, recurringRuleId: rule.id };
           await saveTransaction(updated);
-          txs = [updated, ...state.app.transactions];
+          txs = txs.map((t) => (t.id === updated.id ? updated : t));
           const advanced = {
             ...rule,
             nextRunAt: computeNextRunAt(rule, dueAt).toISOString(),

@@ -54,7 +54,7 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-4 pt-0">
       <div className="flex flex-col gap-2">
-        <label htmlFor="category-name" className="text-fg text-[13px] font-medium">
+        <label htmlFor="category-name" className="text-fg text-[14px] font-medium">
           Name
         </label>
         <input
@@ -67,7 +67,7 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
       </div>
 
       <label className="flex items-center justify-between gap-3 cursor-pointer">
-        <span className="text-fg text-[13px] font-medium">Enable budget</span>
+        <span className="text-fg text-[14px] font-medium">Enable budget</span>
         <input
           type="checkbox"
           className="h-5 w-5 accent-brand"
@@ -79,7 +79,7 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
       {budgetEnabled ? (
         <>
           <div className="flex flex-col gap-2">
-            <label htmlFor="category-budget" className="text-fg text-[13px] font-medium">
+            <label htmlFor="category-budget" className="text-fg text-[14px] font-medium">
               Monthly budget
             </label>
             <input
@@ -93,7 +93,7 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
             />
           </div>
           <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <span className="text-fg text-[13px] font-medium">Rollover unused budget</span>
+            <span className="text-fg text-[14px] font-medium">Rollover unused budget</span>
             <input
               type="checkbox"
               className="h-5 w-5 accent-brand"
@@ -105,7 +105,7 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <span className="text-fg text-[13px] font-medium">Icon</span>
+        <span className="text-fg text-[14px] font-medium">Icon</span>
         <div className="flex flex-wrap gap-2">
           {CATEGORY_ICON_OPTIONS.map((option) => (
             <button
@@ -119,14 +119,14 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
                   : 'border-border bg-surface-2 hover:bg-elevated',
               )}
             >
-              <span className="material-symbols-outlined text-[18px] text-muted">{option}</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-muted">{option}</span>
             </button>
           ))}
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-        <span className="text-fg text-[13px] font-medium">Color</span>
+        <span className="text-fg text-[14px] font-medium">Color</span>
         <div className="flex gap-2">
           {COLOR_OPTIONS.map((option) => {
             const styles = categoryStyles[option];
@@ -136,7 +136,7 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
                 type="button"
                 onClick={() => setColor(option)}
                 className={clsx(
-                  'flex-1 py-2 rounded-xl border text-[12px] font-medium capitalize transition-colors',
+                  'flex-1 py-2 rounded-xl border text-[13px] font-medium capitalize transition-colors',
                   color === option
                     ? `${styles.border} ${styles.bg} text-fg`
                     : 'border-border text-muted hover:bg-surface-2',

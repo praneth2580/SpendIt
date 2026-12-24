@@ -67,7 +67,7 @@ export default function ConfirmDialog({
       >
         <div className="flex flex-col gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-danger-muted">
-            <span className="material-symbols-outlined text-danger text-[22px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-danger text-[22px]">
               warning
             </span>
           </div>

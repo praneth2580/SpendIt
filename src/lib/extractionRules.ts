@@ -117,5 +117,5 @@ export function describeRuleMatch(rule: ExtractionRule) {
   if (rule.bodyPattern?.trim()) parts.push(`message “${rule.bodyPattern.trim()}”`);
   if (rule.merchantPattern?.trim()) parts.push(`merchant “${rule.merchantPattern.trim()}”`);
   if (rule.transactionType !== 'any') parts.push(rule.transactionType);
-  return parts.length > 0 ? parts.join(' · ') : 'Matches all SMS';
+  return parts.length > 0 ? parts.join(', ') : 'Matches all SMS';
 }

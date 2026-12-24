@@ -43,7 +43,7 @@ export default function PersonForm({ person, onSaved, onCancel }: PersonFormProp
   return (
     <div className="flex flex-col gap-4 p-4 pt-0">
       <label className="flex flex-col gap-2">
-        <span className="text-fg text-[13px] font-medium">Name</span>
+        <span className="text-fg text-[14px] font-medium">Name</span>
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -54,7 +54,7 @@ export default function PersonForm({ person, onSaved, onCancel }: PersonFormProp
         />
       </label>
       <label className="flex flex-col gap-2">
-        <span className="text-fg text-[13px] font-medium">Other names (optional)</span>
+        <span className="text-fg text-[14px] font-medium">Other names (optional)</span>
         <input
           value={aliases}
           onChange={(event) => setAliases(event.target.value)}
@@ -62,11 +62,11 @@ export default function PersonForm({ person, onSaved, onCancel }: PersonFormProp
           placeholder="Bank name, nickname"
           className="input-field"
         />
-        <span className="text-subtle text-[12px]">
+        <span className="text-subtle text-[13px]">
           Separate with commas. Search finds this person by any of these names.
         </span>
       </label>
-      {error ? <p className="text-danger text-[12px]">{error}</p> : null}
+      {error ? <p className="text-danger text-[13px]">{error}</p> : null}
       <div className="flex gap-2 pt-2">
         <Button variant="secondary" fullWidth onClick={onCancel}>
           Cancel

@@ -348,3 +348,27 @@ export function budgetPeriodLabel(budget: Budget): string {
       return 'Period';
   }
 }
+
+export function daysInMonth(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+}
+
+/** Spending per day of the month (index 0 = the 1st), after refunds. */
+export function getDailySpend(
+  transactions: Transaction[],
+  month: Date,
+  budget?: Budget,
+): number[] {
+  const refunded = getRefundedByExpense(transactions);
+  const days = new Array<number>(daysInMonth(month)).fill(0);
+  for (const tx of transactions) {
+    if (budget ? !transactionMatchesBudget(tx, budget) : tx.type !== 'expense') continue;
+    if (!isCurrentMonth(tx.createdAt, month)) continue;
+    days[new Date(tx.createdAt).getDate() - 1]! += getNetExpense(tx, refunded);
+  }
+  return days;
+}
+
+export function sumDays(days: number[], through = days.length): number {
+  return days.slice(0, through).reduce((sum, value) => sum + value, 0);
+}

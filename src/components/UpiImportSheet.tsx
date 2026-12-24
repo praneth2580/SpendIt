@@ -114,22 +114,22 @@ export default function UpiImportSheet() {
     >
       <div className="px-4 pb-4 flex flex-col gap-4">
         {action.ruleName ? (
-          <div className="rounded-xl bg-brand-muted border border-brand/25 px-3 py-2 text-[12px] text-brand">
+          <div className="rounded-xl bg-brand-muted border border-brand/25 px-3 py-2 text-[13px] text-brand">
             Matched rule: <span className="font-semibold">{action.ruleName}</span>
           </div>
         ) : null}
 
         <div className="rounded-2xl bg-surface-2 border border-border p-4">
-          <p className="text-muted text-[12px] uppercase tracking-wide">Amount</p>
+          <p className="text-muted text-[13px] uppercase tracking-wide">Amount</p>
           <p className="text-display font-bold text-fg tabular-nums mt-1">
             {formatCurrency(
               action.type === 'expense' ? -pending.amount : pending.amount,
               settings.currency,
             )}
           </p>
-          <p className="text-muted text-[13px] mt-2 capitalize">{action.type}</p>
+          <p className="text-muted text-[14px] mt-2 capitalize">{action.type}</p>
           {pending.sender ? (
-            <p className="text-subtle text-[12px] mt-2 truncate">From {pending.sender}</p>
+            <p className="text-subtle text-[13px] mt-2 truncate">From {pending.sender}</p>
           ) : null}
         </div>
 
@@ -138,11 +138,11 @@ export default function UpiImportSheet() {
             <p className="section-label mb-2">
               Account
               {action.promptAccount && action.accountId ? (
-                <span className="text-brand font-normal"> · confirm</span>
+                <span className="text-brand font-normal"> (confirm)</span>
               ) : null}
             </p>
             {accounts.length === 0 ? (
-              <p className="text-muted text-[13px]">Add an account in Settings first.</p>
+              <p className="text-muted text-[14px]">Add an account in Settings first.</p>
             ) : (
               <PickerRail>
                 {accounts.map((account) => (
@@ -164,11 +164,11 @@ export default function UpiImportSheet() {
             <p className="section-label mb-2">
               Category
               {action.promptCategory && action.categoryId ? (
-                <span className="text-brand font-normal"> · confirm</span>
+                <span className="text-brand font-normal"> (confirm)</span>
               ) : null}
             </p>
             {categories.length === 0 ? (
-              <p className="text-muted text-[13px]">Add a category in Settings first.</p>
+              <p className="text-muted text-[14px]">Add a category in Settings first.</p>
             ) : (
               <PickerRail>
                 {categories.map((category) => (
@@ -187,10 +187,10 @@ export default function UpiImportSheet() {
 
         {showNote ? (
           <div className="flex flex-col gap-2">
-            <label htmlFor="upi-note" className="text-fg text-[13px] font-medium">
+            <label htmlFor="upi-note" className="text-fg text-[14px] font-medium">
               Name / note
               {action.promptNote ? (
-                <span className="text-brand font-normal"> · required</span>
+                <span className="text-brand font-normal"> (required)</span>
               ) : null}
             </label>
             <input
@@ -204,12 +204,12 @@ export default function UpiImportSheet() {
           </div>
         ) : (
           <div className="rounded-2xl bg-surface-2 border border-border px-4 py-3">
-            <p className="text-subtle text-[12px]">Note</p>
+            <p className="text-subtle text-[13px]">Note</p>
             <p className="text-fg text-[14px] mt-1">{action.merchant}</p>
           </div>
         )}
 
-        <p className="text-subtle text-[12px] line-clamp-3">{pending.body}</p>
+        <p className="text-subtle text-[13px] line-clamp-3">{pending.body}</p>
 
         <div className="flex flex-col gap-2">
           <Button fullWidth disabled={saving || !canSave} onClick={() => void save()}>

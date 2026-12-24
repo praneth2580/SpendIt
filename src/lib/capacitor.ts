@@ -4,12 +4,20 @@ import type { BackButtonListenerEvent } from '@capacitor/app';
 export const isNative = Capacitor.isNativePlatform();
 export const isAndroid = Capacitor.getPlatform() === 'android';
 
+/** Status bar text must contrast with the page behind it. */
+export async function syncStatusBarStyle() {
+  if (!isNative) return;
+  const { StatusBar, Style } = await import('@capacitor/status-bar');
+  const dark = document.documentElement.classList.contains('dark');
+  await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => undefined);
+}
+
 /** Native shell setup only — no-op on web/PWA. */
 export async function initCapacitor() {
   if (!isNative) return;
 
   try {
-    const [{ StatusBar, Style }, { Keyboard, KeyboardResize }, { SplashScreen }] =
+    const [{ StatusBar }, { Keyboard, KeyboardResize }, { SplashScreen }] =
       await Promise.all([
         import('@capacitor/status-bar'),
         import('@capacitor/keyboard'),
@@ -17,7 +25,7 @@ export async function initCapacitor() {
       ]);
 
     await StatusBar.setOverlaysWebView({ overlay: true });
-    await StatusBar.setStyle({ style: Style.Dark });
+    await syncStatusBarStyle();
     await StatusBar.setBackgroundColor({ color: '#00000000' });
 
     if (Capacitor.getPlatform() === 'ios') {

@@ -7,7 +7,7 @@ type ButtonSize = 'sm' | 'md' | 'lg';
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-brand text-brand-fg shadow-brand hover:opacity-90 active:scale-[0.98]',
+    'bg-brand text-brand-fg hover:opacity-90 active:scale-[0.98]',
   secondary:
     'bg-surface-2 text-fg border border-border hover:bg-elevated active:scale-[0.98]',
   ghost: 'text-muted hover:text-fg hover:bg-surface-2 active:scale-[0.98]',
@@ -15,9 +15,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3 text-[13px] rounded-xl gap-1.5',
-  md: 'h-11 px-4 text-[14px] rounded-2xl gap-2',
-  lg: 'h-12 px-5 text-[15px] rounded-2xl gap-2',
+  sm: 'h-10 px-3.5 text-[14px] rounded-xl gap-1.5',
+  md: 'h-11 px-4 text-[15px] rounded-xl gap-2',
+  lg: 'h-12 px-5 text-[16px] rounded-xl gap-2',
 };
 
 type ButtonProps = {
@@ -44,7 +44,7 @@ export default function Button({
   fullWidth,
 }: ButtonProps) {
   const classes = clsx(
-    'inline-flex items-center justify-center font-medium transition-all',
+    'inline-flex items-center justify-center font-semibold transition-[transform,opacity,background-color]',
     variantClasses[variant],
     sizeClasses[size],
     fullWidth && 'w-full',

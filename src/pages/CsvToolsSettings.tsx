@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -204,26 +204,12 @@ export default function CsvToolsSettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/settings"
-          className="h-10 w-10 rounded-2xl border border-border bg-surface-2 hover:bg-elevated transition-colors flex items-center justify-center shrink-0"
-          aria-label="Back to settings"
-        >
-          <span className="material-symbols-outlined text-muted">arrow_back</span>
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="page-title truncate">CSV import/export</h1>
-          <p className="text-muted text-[13px] mt-0.5">
-            Export SpendIt CSV, or import from SpendIt, Ivy Wallet, or Cashew.
-          </p>
-        </div>
-      </div>
+      <PageHeader title="Import and export" back={{ to: '/settings', label: 'Back to settings' }} />
 
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Export</h2>
-        <p className="text-muted text-[13px] mb-4">
-          Downloads a stable CSV format (good for backups, spreadsheets, and migration).
+        <p className="text-muted text-[14px] mb-4">
+          Saves your transactions as a spreadsheet file.
         </p>
 
         <label className="flex items-center justify-between gap-3 cursor-pointer">
@@ -237,20 +223,20 @@ export default function CsvToolsSettings() {
         </label>
 
         <Button className="mt-4" fullWidth onClick={exportNow}>
-          <span className="material-symbols-outlined text-[18px]">download</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
           Export CSV
         </Button>
       </Card>
 
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Import</h2>
-        <p className="text-muted text-[13px] mb-4">
+        <p className="text-muted text-[14px] mb-4">
           Choose the app the file came from (or auto-detect). We’ll preview changes and create missing
           accounts, categories and people by name.
         </p>
 
         <label className="block mb-3">
-          <span className="text-fg text-[13px] font-medium">Source</span>
+          <span className="text-fg text-[14px] font-medium">Source</span>
           <select
             className="mt-1.5 w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-fg text-[14px]"
             value={source}
@@ -262,26 +248,26 @@ export default function CsvToolsSettings() {
               </option>
             ))}
           </select>
-          <span className="block text-subtle text-[12px] mt-1.5">{sourceHint}</span>
+          <span className="block text-subtle text-[13px] mt-1.5">{sourceHint}</span>
         </label>
 
         <input
           type="file"
           accept=".csv,text/csv,text/plain"
           onChange={(e) => void pickFile(e.target.files?.[0] ?? null)}
-          className="block w-full text-[13px] text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-border file:bg-surface-2 file:text-fg file:font-medium hover:file:bg-elevated"
+          className="block w-full text-[14px] text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-border file:bg-surface-2 file:text-fg file:font-medium hover:file:bg-elevated"
         />
 
         {file ? (
-          <p className="text-subtle text-[12px] mt-2">
+          <p className="text-subtle text-[13px] mt-2">
             Selected: <span className="text-fg">{file.name}</span>
           </p>
         ) : null}
 
-        {error ? <p className="text-danger text-[12px] mt-2">{error}</p> : null}
+        {error ? <p className="text-danger text-[13px] mt-2">{error}</p> : null}
 
         {parsed?.warnings.length ? (
-          <ul className="mt-2 text-subtle text-[12px] list-disc pl-4 space-y-0.5">
+          <ul className="mt-2 text-subtle text-[13px] list-disc pl-4 space-y-0.5">
             {parsed.warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
@@ -292,12 +278,12 @@ export default function CsvToolsSettings() {
           <div className="mt-4 rounded-2xl border border-border bg-surface-2 p-4">
             <p className="text-fg font-semibold">Preview</p>
             {parsed ? (
-              <p className="text-subtle text-[12px] mt-1">
+              <p className="text-subtle text-[13px] mt-1">
                 Format: {parsed.detected.label}
-                {source === 'auto' ? ` · ${parsed.detected.confidence} confidence` : null}
+                {source === 'auto' ? `, ${parsed.detected.confidence} confidence` : null}
               </p>
             ) : null}
-            <div className="text-muted text-[13px] mt-2 flex flex-col gap-1">
+            <div className="text-muted text-[14px] mt-2 flex flex-col gap-1">
               <div>
                 Will import <span className="text-fg font-semibold">{preview.toCreate.length}</span>{' '}
                 transactions
@@ -320,7 +306,7 @@ export default function CsvToolsSettings() {
               disabled={busy || preview.toCreate.length === 0}
               onClick={() => setShowConfirm(true)}
             >
-              <span className="material-symbols-outlined text-[18px]">upload</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">upload</span>
               Import
             </Button>
           </div>

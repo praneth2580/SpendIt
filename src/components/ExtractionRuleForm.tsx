@@ -119,7 +119,7 @@ export default function ExtractionRuleForm({
   return (
     <form key={formKey} onSubmit={handleSubmit} className="px-4 pb-4 flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <label htmlFor="rule-name" className="text-fg text-[13px] font-medium">
+        <label htmlFor="rule-name" className="text-fg text-[14px] font-medium">
           Rule name
         </label>
         <input
@@ -144,12 +144,12 @@ export default function ExtractionRuleForm({
 
       <div>
         <h3 className="section-label mb-2">Match SMS when</h3>
-        <p className="text-subtle text-[12px] mb-3">
+        <p className="text-subtle text-[13px] mb-3">
           Leave fields empty to ignore them. All filled fields must match.
         </p>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2">
-            <label htmlFor="sender-pattern" className="text-fg text-[13px] font-medium">
+            <label htmlFor="sender-pattern" className="text-fg text-[14px] font-medium">
               Sender contains
             </label>
             <input
@@ -161,7 +161,7 @@ export default function ExtractionRuleForm({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <label htmlFor="body-pattern" className="text-fg text-[13px] font-medium">
+            <label htmlFor="body-pattern" className="text-fg text-[14px] font-medium">
               Message contains
             </label>
             <input
@@ -173,7 +173,7 @@ export default function ExtractionRuleForm({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <label htmlFor="merchant-pattern" className="text-fg text-[13px] font-medium">
+            <label htmlFor="merchant-pattern" className="text-fg text-[14px] font-medium">
               Payee or SMS text contains
             </label>
             <input
@@ -185,7 +185,7 @@ export default function ExtractionRuleForm({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <label htmlFor="tx-type" className="text-fg text-[13px] font-medium">
+            <label htmlFor="tx-type" className="text-fg text-[14px] font-medium">
               Transaction type
             </label>
             <select
@@ -208,7 +208,7 @@ export default function ExtractionRuleForm({
         <h3 className="section-label mb-2">Then apply</h3>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2">
-            <label htmlFor="rule-category" className="text-fg text-[13px] font-medium">
+            <label htmlFor="rule-category" className="text-fg text-[14px] font-medium">
               Category
             </label>
             <select
@@ -226,7 +226,7 @@ export default function ExtractionRuleForm({
             </select>
           </div>
           <div className="flex flex-col gap-2">
-            <label htmlFor="rule-account" className="text-fg text-[13px] font-medium">
+            <label htmlFor="rule-account" className="text-fg text-[14px] font-medium">
               Account
             </label>
             <select
@@ -244,7 +244,7 @@ export default function ExtractionRuleForm({
             </select>
           </div>
           <div className="flex flex-col gap-2">
-            <label htmlFor="note-template" className="text-fg text-[13px] font-medium">
+            <label htmlFor="note-template" className="text-fg text-[14px] font-medium">
               Note template
             </label>
             <input
@@ -254,7 +254,7 @@ export default function ExtractionRuleForm({
               placeholder="{merchant} or Groceries"
               className="input-field"
             />
-            <p className="text-subtle text-[12px]">
+            <p className="text-subtle text-[13px]">
               Use {'{merchant}'} for the parsed payee from the SMS.
             </p>
           </div>
@@ -263,7 +263,7 @@ export default function ExtractionRuleForm({
 
       <div>
         <h3 className="section-label mb-2">When prompting me</h3>
-        <p className="text-subtle text-[12px] mb-3">
+        <p className="text-subtle text-[13px] mb-3">
           Turn on to always ask for a field, even when a default is set above.
         </p>
         <div className="flex flex-col gap-3">

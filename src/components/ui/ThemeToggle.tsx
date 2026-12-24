@@ -21,13 +21,13 @@ export default function ThemeToggle() {
             type="button"
             onClick={() => setTheme(option.value)}
             className={clsx(
-              'flex flex-col items-center gap-1 py-2.5 rounded-xl text-[11px] font-medium transition-all',
+              'flex flex-col items-center gap-1 py-2.5 rounded-xl text-[13px] font-medium transition-all',
               active
-                ? 'bg-surface text-fg shadow-card'
+                ? 'bg-surface text-fg '
                 : 'text-muted hover:text-fg',
             )}
           >
-            <span className="material-symbols-outlined text-[18px]">{option.icon}</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{option.icon}</span>
             {option.label}
           </button>
         );

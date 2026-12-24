@@ -2,11 +2,10 @@ import clsx from 'clsx';
 
 export function pickerTileClass(active: boolean, className?: string) {
   return clsx(
-    'shrink-0 rounded-2xl border-2 box-border p-3 flex flex-col items-center justify-center gap-2 transition-all min-w-[80px] max-w-[112px]',
+    'inline-flex h-11 max-w-full items-center gap-2 rounded-xl border px-3.5 text-[15px] font-medium transition-colors',
     active
-      ? 'border-brand bg-brand-muted shadow-[0_4px_14px_-4px] shadow-brand/25'
-      : 'border-border bg-surface-2 hover:bg-elevated hover:border-strong',
+      ? 'border-brand bg-brand text-brand-fg'
+      : 'border-border bg-surface-2 text-fg hover:border-border-strong',
     className,
   );
 }
-

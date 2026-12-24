@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Link } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
 import Button from '../components/ui/Button';
+import BudgetBar from '../components/BudgetBar';
+import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import {
-  budgetPeriodLabel,
   computeBudgetSpent,
   getBudgetWindow,
 } from '../lib/aggregates';
@@ -108,9 +108,9 @@ function ToggleRow({
   return (
     <label className="flex items-center justify-between gap-3 cursor-pointer px-4 py-3.5">
       <span className="min-w-0">
-        <span className="block text-fg text-[13px] font-medium">{label}</span>
+        <span className="block text-fg text-[14px] font-medium">{label}</span>
         {description ? (
-          <span className="block text-subtle text-[12px] mt-0.5 leading-snug">{description}</span>
+          <span className="block text-subtle text-[13px] mt-0.5 leading-snug">{description}</span>
         ) : null}
       </span>
       <input
@@ -242,9 +242,7 @@ export default function BudgetsSettings() {
 
   const renderBudgetCard = (budget: Budget) => {
     const spent = computeBudgetSpent(budget, transactions);
-    const percent = budget.amount > 0 ? Math.min(100, (spent / budget.amount) * 100) : 0;
-    const styles = categoryStyles[budget.color];
-    const remaining = Math.max(0, budget.amount - spent);
+    const left = budget.amount - spent;
     const filterBits: string[] = [];
     if (budget.categoryIds?.length) {
       filterBits.push(
@@ -262,69 +260,48 @@ export default function BudgetsSettings() {
     }
     if (!filterBits.length) filterBits.push('All spending');
 
+    const money = (value: number) => formatCurrency(value, currency, { maximumFractionDigits: 0 });
+
     return (
       <button
         key={budget.id}
         type="button"
         onClick={() => openEdit(budget)}
-        className="text-left rounded-2xl bg-surface-2 border border-border p-4 hover:bg-elevated transition-colors w-full"
+        className="w-full rounded-xl px-2 py-3 text-left hover:bg-surface-2"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center border shrink-0 ${styles.bg} ${styles.border}`}
-            >
-              <span className={`material-symbols-outlined ${styles.text}`}>{budget.icon}</span>
-            </div>
-            <div className="min-w-0">
-              <div className="text-fg font-semibold truncate">{budget.name}</div>
-              <div className="text-muted text-[12px] mt-0.5">
-                {budgetPeriodLabel(budget)} · {formatWindowLabel(budget)}
-              </div>
-              <div className="text-subtle text-[12px] mt-0.5 truncate">{filterBits.join(' · ')}</div>
-            </div>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="text-fg font-semibold tabular-nums text-[14px]">
-              {formatCurrency(spent, currency, { maximumFractionDigits: 0 })}
-            </div>
-            <div className="text-muted text-[12px] tabular-nums">
-              of {formatCurrency(budget.amount, currency, { maximumFractionDigits: 0 })}
-            </div>
-          </div>
-        </div>
-        <div className="h-1.5 rounded-full bg-surface overflow-hidden mt-3">
-          <div className={`h-full ${styles.bar}`} style={{ width: `${percent}%` }} />
-        </div>
-        <div className="flex justify-between text-[12px] text-muted mt-2 tabular-nums">
-          <span>{percent.toFixed(0)}% used</span>
-          <span>{formatCurrency(remaining, currency, { maximumFractionDigits: 0 })} left</span>
-        </div>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-fg text-[16px] font-medium">{budget.name}</span>
+          <span
+            className={clsx(
+              'shrink-0 text-[16px] font-semibold tabular-nums',
+              left < 0 ? 'text-danger' : 'text-fg',
+            )}
+          >
+            {left < 0 ? `${money(-left)} over` : `${money(left)} left`}
+          </span>
+        </span>
+        <span className="my-2 block">
+          <BudgetBar spent={spent} limit={budget.amount} />
+        </span>
+        <span className="block text-muted text-[14px] tabular-nums">
+          {money(spent)} of {money(budget.amount)}, {formatWindowLabel(budget)}
+        </span>
+        <span className="block truncate text-muted text-[14px]">{filterBits.join(', ')}</span>
       </button>
     );
   };
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/settings"
-          className="h-10 w-10 rounded-2xl border border-border bg-surface-2 hover:bg-elevated transition-colors flex items-center justify-center shrink-0"
-          aria-label="Back to settings"
-        >
-          <span className="material-symbols-outlined text-muted">arrow_back</span>
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="page-title truncate">Budgets</h1>
-          <p className="text-muted text-[13px] mt-0.5">
-            Multiple limits by period, category, and account.
-          </p>
-        </div>
-        <Button size="sm" onClick={openCreate}>
-          <span className="material-symbols-outlined text-[18px]">add</span>
-          Add
-        </Button>
-      </div>
+      <PageHeader
+        title="Budgets"
+        back={{ to: '/settings', label: 'Back to settings' }}
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            Add budget
+          </Button>
+        }
+      />
 
       {budgets.length === 0 ? (
         <Card>
@@ -334,21 +311,23 @@ export default function BudgetsSettings() {
             description="Create weekly, monthly, or custom budgets. Leave categories and accounts empty to include everything."
           />
           <Button fullWidth className="mt-2" onClick={openCreate}>
-            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">add</span>
             Create budget
           </Button>
         </Card>
       ) : (
         <>
-          <div className="flex flex-col gap-3">
-            {activeBudgets.map(renderBudgetCard)}
-          </div>
+          {activeBudgets.length > 0 ? (
+            <Card padding="none" className="p-2">
+              {activeBudgets.map(renderBudgetCard)}
+            </Card>
+          ) : null}
           {inactiveBudgets.length > 0 ? (
             <div>
               <h2 className="text-h2 font-semibold text-fg mb-3 px-1">Inactive</h2>
-              <div className="flex flex-col gap-3 opacity-70">
+              <Card padding="none" className="p-2">
                 {inactiveBudgets.map(renderBudgetCard)}
-              </div>
+              </Card>
             </div>
           ) : null}
         </>
@@ -372,7 +351,7 @@ export default function BudgetsSettings() {
                   draftStyles.border,
                 )}
               >
-                <span className={clsx('material-symbols-outlined', draftStyles.text)}>
+                <span aria-hidden="true" className={clsx('material-symbols-outlined', draftStyles.text)}>
                   {draft.icon}
                 </span>
               </div>
@@ -380,10 +359,10 @@ export default function BudgetsSettings() {
                 <div className="text-fg font-semibold truncate">
                   {draft.name.trim() || 'Budget name'}
                 </div>
-                <div className="text-muted text-[12px] mt-0.5">
+                <div className="text-muted text-[13px] mt-0.5">
                   {draftPeriodLabel}
                   {draft.categoryIds.length || draft.accountIds.length
-                    ? ` · ${[
+                    ? `, ${[
                         draft.categoryIds.length
                           ? `${draft.categoryIds.length} categor${draft.categoryIds.length === 1 ? 'y' : 'ies'}`
                           : null,
@@ -392,8 +371,8 @@ export default function BudgetsSettings() {
                           : null,
                       ]
                         .filter(Boolean)
-                        .join(' · ')}`
-                    : ' · All spending'}
+                        .join(', ')}`
+                    : ', all spending'}
                 </div>
               </div>
               <div className="text-right shrink-0">
@@ -402,13 +381,13 @@ export default function BudgetsSettings() {
                     ? formatCurrency(draftPreviewAmount, currency, { maximumFractionDigits: 0 })
                     : `${currencySymbol}0`}
                 </div>
-                <div className="text-muted text-[12px]">limit</div>
+                <div className="text-muted text-[13px]">limit</div>
               </div>
             </div>
           </div>
 
           <label className="flex flex-col gap-2">
-            <span className="text-fg text-[13px] font-medium">Name</span>
+            <span className="text-fg text-[14px] font-medium">Name</span>
             <input
               className="input-field"
               value={draft.name}
@@ -420,7 +399,7 @@ export default function BudgetsSettings() {
 
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Amount</span>
+              <span className="text-fg text-[14px] font-medium">Amount</span>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted text-[14px] pointer-events-none">
                   {currencySymbol}
@@ -441,7 +420,7 @@ export default function BudgetsSettings() {
             </label>
 
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Period</span>
+              <span className="text-fg text-[14px] font-medium">Period</span>
               <select
                 className="input-field"
                 value={draft.period}
@@ -460,7 +439,7 @@ export default function BudgetsSettings() {
 
           {draft.period === 'custom' ? (
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Days per period</span>
+              <span className="text-fg text-[14px] font-medium">Days per period</span>
               <input
                 className="input-field tabular-nums"
                 inputMode="numeric"
@@ -480,30 +459,29 @@ export default function BudgetsSettings() {
             draft.period === 'biweekly' ||
             draft.period === 'custom') && (
             <label className="flex flex-col gap-2">
-              <span className="text-fg text-[13px] font-medium">Anchor date</span>
+              <span className="text-fg text-[14px] font-medium">Anchor date</span>
               <input
                 type="date"
                 className="input-field"
                 value={draft.anchorDate}
                 onChange={(e) => setDraft((d) => ({ ...d, anchorDate: e.target.value }))}
               />
-              <span className="text-subtle text-[12px]">{anchorDateHint(draft.period)}</span>
+              <span className="text-subtle text-[13px]">{anchorDateHint(draft.period)}</span>
             </label>
           )}
 
           <div>
             <p className="section-label mb-1">What to track</p>
-            <p className="text-subtle text-[12px] mb-3">
+            <p className="text-subtle text-[13px] mb-3">
               Leave categories and accounts empty to include all spending.
             </p>
 
-            <p className="text-fg text-[13px] font-medium mb-2">Categories</p>
+            <p className="text-fg text-[14px] font-medium mb-2">Categories</p>
             {categories.length === 0 ? (
-              <p className="text-muted text-[13px]">Create a category in Settings first.</p>
+              <p className="text-muted text-[14px]">Create a category in Settings first.</p>
             ) : (
               <PickerRail>
                 {categories.map((category) => {
-                  const styles = categoryStyles[category.color];
                   const active = draft.categoryIds.includes(category.id);
                   return (
                     <PickerTile
@@ -517,20 +495,18 @@ export default function BudgetsSettings() {
                       }
                       icon={category.icon}
                       label={category.name}
-                      iconClassName={active ? styles.text : 'text-muted'}
                     />
                   );
                 })}
               </PickerRail>
             )}
 
-            <p className="text-fg text-[13px] font-medium mb-2 mt-4">Accounts</p>
+            <p className="text-fg text-[14px] font-medium mb-2 mt-4">Accounts</p>
             {accounts.length === 0 ? (
-              <p className="text-muted text-[13px]">Add an account in Settings first.</p>
+              <p className="text-muted text-[14px]">Add an account in Settings first.</p>
             ) : (
               <PickerRail>
                 {accounts.map((account) => {
-                  const styles = categoryStyles[account.color];
                   const active = draft.accountIds.includes(account.id);
                   return (
                     <PickerTile
@@ -544,7 +520,6 @@ export default function BudgetsSettings() {
                       }
                       icon={account.icon}
                       label={account.name}
-                      iconClassName={active ? styles.text : 'text-muted'}
                     />
                   );
                 })}
@@ -580,7 +555,7 @@ export default function BudgetsSettings() {
             <p className="section-label mb-2">Appearance</p>
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">Icon</span>
+                <span className="text-fg text-[14px] font-medium">Icon</span>
                 <div className="flex flex-wrap gap-2">
                   {BUDGET_ICON_OPTIONS.map((icon) => (
                     <button
@@ -595,7 +570,7 @@ export default function BudgetsSettings() {
                       )}
                       aria-label={icon.replace(/_/g, ' ')}
                     >
-                      <span className="material-symbols-outlined text-[18px] text-muted">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-muted">
                         {icon}
                       </span>
                     </button>
@@ -604,7 +579,7 @@ export default function BudgetsSettings() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <span className="text-fg text-[13px] font-medium">Color</span>
+                <span className="text-fg text-[14px] font-medium">Color</span>
                 <div className="flex gap-2">
                   {COLOR_OPTIONS.map((color) => {
                     const styles = categoryStyles[color];
@@ -614,7 +589,7 @@ export default function BudgetsSettings() {
                         type="button"
                         onClick={() => setDraft((d) => ({ ...d, color }))}
                         className={clsx(
-                          'flex-1 py-2 rounded-xl border text-[12px] font-medium capitalize transition-colors',
+                          'flex-1 py-2 rounded-xl border text-[13px] font-medium capitalize transition-colors',
                           draft.color === color
                             ? `${styles.border} ${styles.bg} text-fg`
                             : 'border-border text-muted hover:bg-surface-2',
@@ -629,7 +604,7 @@ export default function BudgetsSettings() {
             </div>
           </div>
 
-          {error ? <p className="text-danger text-[12px]">{error}</p> : null}
+          {error ? <p className="text-danger text-[13px]">{error}</p> : null}
 
           <div className="flex gap-2 pt-1">
             {draft.id ? (

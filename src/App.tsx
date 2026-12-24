@@ -12,6 +12,9 @@ import RecurringRulesSettings from './pages/RecurringRulesSettings';
 import CsvToolsSettings from './pages/CsvToolsSettings';
 import BackupRestoreSettings from './pages/BackupRestoreSettings';
 import BudgetsSettings from './pages/BudgetsSettings';
+import AccountsSettings from './pages/AccountsSettings';
+import CategoriesSettings from './pages/CategoriesSettings';
+import SmsSettings from './pages/SmsSettings';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
 import Landing from './pages/Landing';
@@ -38,6 +41,9 @@ function AppRoutes() {
           <Route path="people" element={<People />} />
           <Route path="people/:id" element={<PersonDetail />} />
           <Route path="settings/people" element={<Navigate to="/people" replace />} />
+          <Route path="settings/accounts" element={<AccountsSettings />} />
+          <Route path="settings/categories" element={<CategoriesSettings />} />
+          <Route path="settings/sms" element={<SmsSettings />} />
           <Route path="settings/budgets" element={<BudgetsSettings />} />
           <Route path="settings/extraction-rules" element={<ExtractionRulesSettings />} />
           <Route path="settings/recurring" element={<RecurringRulesSettings />} />

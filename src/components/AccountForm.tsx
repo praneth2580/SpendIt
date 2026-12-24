@@ -51,7 +51,7 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-4 pt-0">
       <div className="flex flex-col gap-2">
-        <label htmlFor="account-name" className="text-fg text-[13px] font-medium">
+        <label htmlFor="account-name" className="text-fg text-[14px] font-medium">
           Account name
         </label>
         <input
@@ -64,7 +64,7 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <span className="text-fg text-[13px] font-medium">Type</span>
+        <span className="text-fg text-[14px] font-medium">Type</span>
         <div className="grid grid-cols-2 gap-2">
           {ACCOUNT_TYPE_OPTIONS.map((option) => (
             <button
@@ -78,17 +78,17 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
                   : 'border-border bg-surface-2 hover:bg-elevated',
               )}
             >
-              <span className="material-symbols-outlined text-[20px] text-muted">
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-muted">
                 {option.icon}
               </span>
-              <span className="text-[11px] text-fg font-medium">{option.label}</span>
+              <span className="text-[13px] text-fg font-medium">{option.label}</span>
             </button>
           ))}
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor="account-balance" className="text-fg text-[13px] font-medium">
+        <label htmlFor="account-balance" className="text-fg text-[14px] font-medium">
           Starting balance
         </label>
         <input
@@ -102,7 +102,7 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <span className="text-fg text-[13px] font-medium">Accent</span>
+        <span className="text-fg text-[14px] font-medium">Accent</span>
         <div className="flex gap-2">
           {COLOR_OPTIONS.map((option) => {
             const styles = categoryStyles[option];
@@ -112,7 +112,7 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
                 type="button"
                 onClick={() => setColor(option)}
                 className={clsx(
-                  'flex-1 py-2 rounded-xl border text-[12px] font-medium capitalize transition-colors',
+                  'flex-1 py-2 rounded-xl border text-[13px] font-medium capitalize transition-colors',
                   color === option
                     ? `${styles.border} ${styles.bg} text-fg`
                     : 'border-border text-muted hover:bg-surface-2',

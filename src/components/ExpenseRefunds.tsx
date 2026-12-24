@@ -36,11 +36,11 @@ export default function ExpenseRefunds({ expense }: { expense: Transaction }) {
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-fg font-semibold">Money back</h2>
         {left <= 0 ? (
-          <span className="text-success text-[13px] font-medium">Fully paid back</span>
+          <span className="text-success text-[14px] font-medium">Fully paid back</span>
         ) : null}
       </div>
       {refunds.length === 0 ? (
-        <p className="text-muted text-[13px] mt-2">No refunds or repayments yet.</p>
+        <p className="text-muted text-[14px] mt-2">No refunds or repayments yet.</p>
       ) : (
         <>
           <ul className="mt-2">
@@ -54,13 +54,13 @@ export default function ExpenseRefunds({ expense }: { expense: Transaction }) {
                   >
                     <span className="min-w-0">
                       <span className="block text-fg text-[14px] truncate">{tx.merchant}</span>
-                      <span className="block text-muted text-[12px]">
+                      <span className="block text-muted text-[13px]">
                         {formatTransactionDate(tx.createdAt)}
-                        {` · ${refundKindName(tx.refundKind)}`}
+                        {`, ${refundKindName(tx.refundKind)}`}
                         {person ? ` from ${person.name}` : ''}
-                        {tx.paymentMethod ? ` · ${paymentMethodName(tx.paymentMethod)}` : ''}
+                        {tx.paymentMethod ? `, ${paymentMethodName(tx.paymentMethod)}` : ''}
                         {amount < tx.amount
-                          ? ` · part of ${formatCurrency(tx.amount, currency)}`
+                          ? `, part of ${formatCurrency(tx.amount, currency)}`
                           : ''}
                       </span>
                     </span>
@@ -72,7 +72,7 @@ export default function ExpenseRefunds({ expense }: { expense: Transaction }) {
               );
             })}
           </ul>
-          <p className="text-muted text-[13px] mt-2 pt-2 border-t border-border tabular-nums">
+          <p className="text-muted text-[14px] mt-2 pt-2 border-t border-border tabular-nums">
             Final cost to you:{' '}
             <span className="text-fg font-semibold">{formatCurrency(left, currency)}</span>
           </p>

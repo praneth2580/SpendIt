@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -83,38 +83,23 @@ export default function BackupRestoreSettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/settings"
-          className="h-10 w-10 rounded-2xl border border-border bg-surface-2 hover:bg-elevated transition-colors flex items-center justify-center shrink-0"
-          aria-label="Back to settings"
-        >
-          <span className="material-symbols-outlined text-muted">arrow_back</span>
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="page-title truncate">Backup &amp; restore</h1>
-          <p className="text-muted text-[13px] mt-0.5">
-            Export the full local database to JSON and restore it later (replace-all).
-          </p>
-        </div>
-      </div>
+      <PageHeader title="Backup and restore" back={{ to: '/settings', label: 'Back to settings' }} />
 
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Backup</h2>
-        <p className="text-muted text-[13px] mb-4">
-          Exports settings, accounts, categories, people, transactions, extraction rules, recurring rules,
-          and internal meta keys.
+        <p className="text-muted text-[14px] mb-4">
+          Saves everything in Spendt to one file you can restore later.
         </p>
         <Button fullWidth disabled={busy} onClick={() => void doExport()}>
-          <span className="material-symbols-outlined text-[18px]">download</span>
-          Export JSON backup
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
+          Save backup
         </Button>
-        {error ? <p className="text-danger text-[12px] mt-3">{error}</p> : null}
+        {error ? <p className="text-danger text-[13px] mt-3">{error}</p> : null}
       </Card>
 
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Restore</h2>
-        <p className="text-muted text-[13px] mb-4">
+        <p className="text-muted text-[14px] mb-4">
           Restoring will <span className="text-fg font-semibold">replace everything</span> in your
           local database on this device.
         </p>
@@ -123,11 +108,11 @@ export default function BackupRestoreSettings() {
           type="file"
           accept=".json,application/json"
           onChange={(e) => void pickFile(e.target.files?.[0] ?? null)}
-          className="block w-full text-[13px] text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-border file:bg-surface-2 file:text-fg file:font-medium hover:file:bg-elevated"
+          className="block w-full text-[14px] text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-border file:bg-surface-2 file:text-fg file:font-medium hover:file:bg-elevated"
         />
 
         {file ? (
-          <p className="text-subtle text-[12px] mt-2">
+          <p className="text-subtle text-[13px] mt-2">
             Selected: <span className="text-fg">{file.name}</span>
           </p>
         ) : null}
@@ -135,7 +120,7 @@ export default function BackupRestoreSettings() {
         {parsed ? (
           <div className="mt-4 rounded-2xl border border-border bg-surface-2 p-4">
             <p className="text-fg font-semibold">Backup detected</p>
-            <p className="text-muted text-[13px] mt-2">
+            <p className="text-muted text-[14px] mt-2">
               Exported at <span className="text-fg">{parsed.exportedAt}</span>
             </p>
             <Button
@@ -145,15 +130,15 @@ export default function BackupRestoreSettings() {
               disabled={busy}
               onClick={() => setShowConfirmRestore(true)}
             >
-              <span className="material-symbols-outlined text-[18px]">restore</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">restore</span>
               Restore (replace all)
             </Button>
           </div>
         ) : fileText ? (
-          <p className="text-danger text-[12px] mt-3">This file isn’t a valid SpendIt backup.</p>
+          <p className="text-danger text-[13px] mt-3">This file isn’t a valid SpendIt backup.</p>
         ) : null}
 
-        {error ? <p className="text-danger text-[12px] mt-3">{error}</p> : null}
+        {error ? <p className="text-danger text-[13px] mt-3">{error}</p> : null}
       </Card>
 
       <ConfirmDialog

@@ -145,7 +145,7 @@ export default function RecurringImportSheet() {
     >
       <div className="px-4 pb-4 flex flex-col gap-4">
         <div className="rounded-2xl bg-surface-2 border border-border p-4">
-          <p className="text-muted text-[12px] uppercase tracking-wide">Scheduled</p>
+          <p className="text-muted text-[13px]">Scheduled</p>
           <p className="text-fg font-semibold mt-1">{rule.name}</p>
           <p className="text-display font-bold text-fg tabular-nums mt-2">
             {formatCurrency(
@@ -154,12 +154,12 @@ export default function RecurringImportSheet() {
               { showSign: rule.type !== 'transfer' },
             )}
           </p>
-          <p className="text-muted text-[13px] mt-2 capitalize">
+          <p className="text-muted text-[14px] mt-2 capitalize">
             {rule.type}
-            {categoryLabel ? ` · ${categoryLabel}` : ''}
-            {accountLabel ? ` · ${accountLabel}` : ''}
+            {categoryLabel ? `, ${categoryLabel}` : ''}
+            {accountLabel ? `, ${accountLabel}` : ''}
           </p>
-          <p className="text-subtle text-[12px] mt-2">
+          <p className="text-subtle text-[13px] mt-2">
             Due {formatTransactionDate(pending.dueAt)}
           </p>
         </div>
@@ -167,7 +167,7 @@ export default function RecurringImportSheet() {
         {candidates.length > 0 ? (
           <div>
             <p className="section-label mb-2">Link existing transaction</p>
-            <p className="text-muted text-[12px] mb-2">
+            <p className="text-muted text-[13px] mb-2">
               A similar amount was found around the due date. Link it instead of creating a
               duplicate.
             </p>
@@ -191,7 +191,7 @@ export default function RecurringImportSheet() {
                       {formatCurrency(tx.amount, settings.currency, { showSign: true })}
                     </span>
                   </div>
-                  <span className="text-muted text-[11px]">
+                  <span className="text-muted text-[13px]">
                     {formatTransactionDate(tx.createdAt)}
                   </span>
                 </button>
@@ -199,7 +199,7 @@ export default function RecurringImportSheet() {
             </div>
           </div>
         ) : (
-          <p className="text-muted text-[13px] rounded-2xl border border-dashed border-border px-3 py-3">
+          <p className="text-muted text-[14px] rounded-2xl border border-dashed border-border px-3 py-3">
             No matching transaction found on this day. You can add a new entry or skip this
             occurrence.
           </p>
@@ -229,7 +229,7 @@ export default function RecurringImportSheet() {
         </div>
 
         {pendingRecurringQueue.length > 1 ? (
-          <p className="text-center text-subtle text-[11px]">
+          <p className="text-center text-subtle text-[13px]">
             +{pendingRecurringQueue.length - 1} more due after this
           </p>
         ) : null}

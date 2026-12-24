@@ -104,7 +104,7 @@ export default function RefundLinksEditor({
               )}
             >
               <span className="block text-[14px] font-medium">{label}</span>
-              <span className="block text-[12px] text-muted">{hint}</span>
+              <span className="block text-[13px] text-muted">{hint}</span>
             </button>
           ))}
         </div>
@@ -123,8 +123,8 @@ export default function RefundLinksEditor({
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-fg text-[14px] font-medium truncate">{name}</p>
-                  <p className="text-muted text-[12px]">
-                    {original ? `${formatTransactionDate(original.createdAt)} · ` : ''}
+                  <p className="text-muted text-[13px]">
+                    {original ? `${formatTransactionDate(original.createdAt)}, ` : ''}
                     up to {formatCurrency(row.available, currency)}
                   </p>
                 </div>
@@ -144,30 +144,30 @@ export default function RefundLinksEditor({
                   aria-label={`Unlink ${name}`}
                   className="h-9 w-9 shrink-0 rounded-xl hover:bg-elevated flex items-center justify-center"
                 >
-                  <span className="material-symbols-outlined text-[20px] text-muted">close</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-muted">close</span>
                 </button>
               </div>
-              {row.error ? <p className="text-danger text-[12px] mt-2">{row.error}</p> : null}
+              {row.error ? <p className="text-danger text-[13px] mt-2">{row.error}</p> : null}
             </div>
           );
         })}
 
         <Button variant="secondary" fullWidth onClick={() => setOpen(true)}>
-          <span className="material-symbols-outlined text-[18px]">link</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">link</span>
           {drafts.length > 0 ? 'Link another expense' : 'Link original expense'}
         </Button>
       </div>
 
       {resolved.overLinked ? (
-        <p className="text-danger text-[12px] mt-2">
+        <p className="text-danger text-[13px] mt-2">
           Linked amounts add up to {formatCurrency(resolved.linked, currency)}, more than you
           received.
         </p>
       ) : drafts.length > 0 ? (
-        <p className="text-muted text-[12px] mt-2">
+        <p className="text-muted text-[13px] mt-2">
           {formatCurrency(resolved.linked, currency)} {kind === 'repayment' ? 'repaid' : 'refunded'}
           {resolved.unlinked > 0
-            ? ` · ${formatCurrency(resolved.unlinked, currency)} not linked, counts as income`
+            ? `, ${formatCurrency(resolved.unlinked, currency)} not linked, counts as income`
             : ''}
         </p>
       ) : null}
@@ -182,7 +182,7 @@ export default function RefundLinksEditor({
             className="input-field"
           />
           {candidates.length === 0 ? (
-            <p className="text-muted text-[13px] py-4 text-center">
+            <p className="text-muted text-[14px] py-4 text-center">
               No expenses left to pay back{query.trim() ? ' match this search' : ''}.
             </p>
           ) : (
@@ -201,9 +201,9 @@ export default function RefundLinksEditor({
                       <span className="block text-fg text-[14px] font-medium truncate">
                         {tx.merchant}
                       </span>
-                      <span className="block text-muted text-[12px] truncate">
+                      <span className="block text-muted text-[13px] truncate">
                         {formatTransactionDate(tx.createdAt)}
-                        {person ? ` · to ${person.name}` : ''}
+                        {person ? `, to ${person.name}` : ''}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
@@ -211,7 +211,7 @@ export default function RefundLinksEditor({
                         {formatCurrency(Math.abs(tx.amount), currency)}
                       </span>
                       {left < Math.abs(tx.amount) ? (
-                        <span className="block text-muted text-[12px] tabular-nums">
+                        <span className="block text-muted text-[13px] tabular-nums">
                           {formatCurrency(left, currency)} left
                         </span>
                       ) : null}
@@ -222,7 +222,7 @@ export default function RefundLinksEditor({
             </ul>
           )}
           {candidates.length > MAX_RESULTS ? (
-            <p className="text-subtle text-[12px] text-center">
+            <p className="text-subtle text-[13px] text-center">
               Showing the latest {MAX_RESULTS} of {candidates.length}. Search to narrow down.
             </p>
           ) : null}

@@ -2,15 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import BottomSheet from '../components/BottomSheet';
 import ConfirmDialog from '../components/ConfirmDialog';
-import TransactionRow from '../components/FinanceCards';
-import PersonAvatar from '../components/PersonAvatar';
+import TransactionRow from '../components/TransactionRow';
+import PageHeader from '../components/PageHeader';
 import PersonForm from '../components/PersonForm';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
-import { getAccountMap, getCategoryMap } from '../lib/aggregates';
+import { useTransactionRow } from '../hooks/useTransactionRow';
 import { formatCurrency } from '../lib/format';
 import { getPersonTotals } from '../lib/people';
-import { getRefundedByExpense } from '../lib/refunds';
 import { removePerson } from '../store/appSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 
@@ -20,7 +19,7 @@ export default function PersonDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { people, transactions, categories, accounts, settings } = useAppSelector(
+  const { people, transactions, settings } = useAppSelector(
     (state) => state.app,
   );
   const [editing, setEditing] = useState(false);
@@ -30,9 +29,7 @@ export default function PersonDetail() {
   const person = people.find((p) => p.id === id);
   const history = useMemo(() => transactions.filter((t) => t.personId === id), [transactions, id]);
   const totals = useMemo(() => getPersonTotals(history).get(id ?? ''), [history, id]);
-  const refundedByExpense = useMemo(() => getRefundedByExpense(transactions), [transactions]);
-  const categoryMap = useMemo(() => getCategoryMap(categories), [categories]);
-  const accountMap = useMemo(() => getAccountMap(accounts), [accounts]);
+  const rowProps = useTransactionRow();
   const currency = settings.currency;
 
   if (!person) {
@@ -58,37 +55,30 @@ export default function PersonDetail() {
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/people"
-          className="h-10 w-10 rounded-2xl border border-border bg-surface-2 hover:bg-elevated transition-colors flex items-center justify-center shrink-0"
-          aria-label="Back to people"
-        >
-          <span className="material-symbols-outlined text-muted">arrow_back</span>
-        </Link>
-        <PersonAvatar name={person.name} />
-        <div className="min-w-0 flex-1">
-          <h1 className="page-title truncate">{person.name}</h1>
-          {person.aliases?.length ? (
-            <p className="text-muted text-[13px] break-words">{person.aliases.join(', ')}</p>
-          ) : null}
-        </div>
-        <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-          Edit
-        </Button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={person.name}
+        back={{ to: '/people', label: 'Back to people' }}
+        actions={
+          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        }
+      />
+      {person.aliases?.length ? (
+        <p className="text-muted text-[15px] -mt-3">Also {person.aliases.join(', ')}</p>
+      ) : null}
 
       <Card padding="md">
         <dl className="grid grid-cols-2 gap-4">
           <div>
-            <dt className="text-muted text-[13px]">You received</dt>
+            <dt className="text-muted text-[15px]">You received</dt>
             <dd className="text-success text-h1 font-semibold tabular-nums mt-1">
               {formatCurrency(totals?.received ?? 0, currency)}
             </dd>
           </div>
           <div>
-            <dt className="text-muted text-[13px]">You paid</dt>
+            <dt className="text-muted text-[15px]">You paid</dt>
             <dd className="text-fg text-h1 font-semibold tabular-nums mt-1">
               {formatCurrency(totals?.paid ?? 0, currency)}
             </dd>
@@ -110,7 +100,7 @@ export default function PersonDetail() {
           {history.length > RECENT ? (
             <Link
               to={`/transactions?person=${person.id}`}
-              className="text-brand text-[13px] font-medium hover:underline"
+              className="text-brand text-[14px] font-medium hover:underline"
             >
               See all {history.length}
             </Link>
@@ -121,17 +111,9 @@ export default function PersonDetail() {
             Nothing yet. Add one above, or pick {person.name} when editing a transaction.
           </p>
         ) : (
-          <div className="px-3 pb-2">
+          <div className="px-2 pb-2">
             {history.slice(0, RECENT).map((tx) => (
-              <TransactionRow
-                key={tx.id}
-                transaction={tx}
-                currency={currency}
-                category={tx.categoryId ? categoryMap.get(tx.categoryId) : undefined}
-                account={tx.accountId ? accountMap.get(tx.accountId) : undefined}
-                refundedAmount={refundedByExpense.get(tx.id)}
-                to={`/transactions/${tx.id}`}
-              />
+              <TransactionRow key={tx.id} {...rowProps(tx)} person={undefined} />
             ))}
           </div>
         )}

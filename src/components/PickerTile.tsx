@@ -1,5 +1,5 @@
+import { Children, isValidElement, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import type { ReactNode } from 'react';
 import { pickerTileClass } from './pickerTileClass';
 
 type PickerTileProps = {
@@ -7,7 +7,6 @@ type PickerTileProps = {
   onClick: () => void;
   icon: string;
   label: string;
-  iconClassName?: string;
   className?: string;
   'aria-label'?: string;
 };
@@ -17,7 +16,6 @@ export default function PickerTile({
   onClick,
   icon,
   label,
-  iconClassName,
   className,
   'aria-label': ariaLabel,
 }: PickerTileProps) {
@@ -29,14 +27,10 @@ export default function PickerTile({
       aria-pressed={active}
       className={pickerTileClass(active, className)}
     >
-      <span
-        className={clsx('material-symbols-outlined text-[22px]', iconClassName ?? 'text-muted')}
-      >
+      <span className="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">
         {icon}
       </span>
-      <span className="text-[11px] text-fg font-medium leading-tight text-center line-clamp-2 w-full">
-        {label}
-      </span>
+      <span className="truncate">{label}</span>
     </button>
   );
 }
@@ -44,18 +38,36 @@ export default function PickerTile({
 type PickerRailProps = {
   children: ReactNode;
   className?: string;
+  /** Choices shown before "More". The selected one always stays visible. */
+  limit?: number;
 };
 
-/** Horizontal scroller with padding so tile borders are not clipped. */
-export function PickerRail({ children, className }: PickerRailProps) {
+/** Wrapping group of choices, so nothing hides off the side of the screen. */
+export function PickerRail({ children, className, limit = 7 }: PickerRailProps) {
+  const [expanded, setExpanded] = useState(false);
+  const items = Children.toArray(children);
+  const collapsible = items.length > limit + 1;
+  const visible =
+    expanded || !collapsible
+      ? items
+      : items.filter(
+          (item, index) =>
+            index < limit || (isValidElement<{ active?: boolean }>(item) && item.props.active),
+        );
+
   return (
-    <div
-      className={clsx(
-        'overflow-x-auto overflow-y-visible hide-scrollbar overscroll-x-contain',
-        className,
-      )}
-    >
-      <div className="inline-flex min-w-full gap-2.5 px-1 py-2.5">{children}</div>
+    <div className={clsx('flex flex-wrap gap-2', className)}>
+      {visible}
+      {collapsible ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className="h-11 px-3 text-brand text-[15px] font-semibold"
+        >
+          {expanded ? 'Show less' : `${items.length - visible.length} more`}
+        </button>
+      ) : null}
     </div>
   );
 }

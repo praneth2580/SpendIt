@@ -145,7 +145,7 @@ function FeatureCard({ icon, title, pitch, detail }: Feature) {
   return (
     <Card className="h-full">
       <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-brand/25 bg-brand-muted">
-        <span className="material-symbols-outlined text-brand text-[22px]">{icon}</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-brand text-[22px]">{icon}</span>
       </div>
       <h3 className="text-fg font-semibold text-[17px] mt-4">{title}</h3>
       <p className="text-brand text-[14px] font-medium mt-1">{pitch}</p>
@@ -201,7 +201,7 @@ function LandingThemeControl() {
               aria-pressed={active}
               title={option.label}
             >
-              <span className="material-symbols-outlined text-[18px]">{option.icon}</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{option.icon}</span>
             </button>
           );
         })}
@@ -213,21 +213,19 @@ function LandingThemeControl() {
 export default function Landing() {
   return (
     <div className="relative min-h-screen bg-app text-fg overflow-x-hidden">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-brand/12 blur-[120px]" />
-        <div className="absolute top-1/3 -right-20 h-80 w-80 rounded-full bg-accent-violet/10 blur-[100px]" />
-        <div className="absolute bottom-0 left-0 h-72 w-72 rounded-full bg-success/8 blur-[90px]" />
-      </div>
-
       <header className="sticky top-0 z-50 border-b border-border bg-app/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:gap-4 md:px-8">
           <Logo size="sm" subtitle="Spendt" />
           <div className="flex items-center gap-2 sm:gap-3">
-            <LandingThemeControl />
-            <Button to="/" variant="secondary" size="sm">
+            <div className="hidden sm:block">
+              <LandingThemeControl />
+            </div>
+            <Button to="/" size="sm">
               Open app
             </Button>
             <Button
+              variant="secondary"
+              className="hidden sm:inline-flex"
               size="sm"
               onClick={() => window.open(LIVE_DEMO, '_blank', 'noopener,noreferrer')}
             >
@@ -241,7 +239,6 @@ export default function Landing() {
         {/* Hero */}
         <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 md:px-8 md:pt-20 md:pb-24">
           <div className="max-w-3xl animate-fade-in">
-            <p className="section-label text-brand">Personal finance, reimagined for speed</p>
             <h1 className="text-display font-bold text-fg mt-4 tracking-tight">
               Track every expense before you forget it.
             </h1>
@@ -252,11 +249,11 @@ export default function Landing() {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 mt-8">
               <Button to="/add" size="lg">
-                <span className="material-symbols-outlined text-[20px]">add</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">add</span>
                 Start tracking free
               </Button>
               <Button to="/" variant="secondary" size="lg">
-                <span className="material-symbols-outlined text-[20px]">dashboard</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">dashboard</span>
                 Go to dashboard
               </Button>
             </div>
@@ -277,7 +274,6 @@ export default function Landing() {
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
           <div className="grid md:grid-cols-2 gap-10 items-center">
             <div>
-              <p className="section-label">The problem</p>
               <h2 className="text-h1 font-semibold text-fg mt-3">
                 Most finance apps make you work harder than your money does.
               </h2>
@@ -302,8 +298,7 @@ export default function Landing() {
 
         {/* Philosophy */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <Card variant="gradient" padding="lg">
-            <p className="section-label">Why Spendt wins</p>
+          <Card padding="lg">
             <h2 className="text-h1 font-semibold text-fg mt-3 max-w-2xl">
               Built for people who value speed, privacy, and control.
             </h2>
@@ -331,7 +326,7 @@ export default function Landing() {
                 },
               ].map((item) => (
                 <div key={item.title}>
-                  <span className="material-symbols-outlined text-brand text-[24px]">{item.icon}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-brand text-[24px]">{item.icon}</span>
                   <h3 className="text-fg font-semibold mt-3">{item.title}</h3>
                   <p className="text-muted text-[14px] leading-relaxed mt-2">{item.body}</p>
                 </div>
@@ -342,7 +337,6 @@ export default function Landing() {
 
         {/* Core features */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <p className="section-label">Core experience</p>
           <h2 className="text-h1 font-semibold text-fg mt-3">Everything you need. Nothing you do not.</h2>
           <p className="text-muted text-[15px] mt-3 max-w-2xl">
             The daily loop — add, review, understand — is tuned to under three seconds per entry.
@@ -356,7 +350,6 @@ export default function Landing() {
 
         {/* Power features */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <p className="section-label">Power features</p>
           <h2 className="text-h1 font-semibold text-fg mt-3">
             Serious tooling for people who take money seriously.
           </h2>
@@ -377,7 +370,6 @@ export default function Landing() {
             <div className="absolute top-0 right-0 h-48 w-48 rounded-full bg-brand/15 blur-3xl pointer-events-none" />
             <div className="relative grid lg:grid-cols-2 gap-10 items-center">
               <div>
-                <p className="section-label">Android exclusive</p>
                 <h2 className="text-h1 font-semibold text-fg mt-3">
                   UPI SMS import — India&apos;s killer feature.
                 </h2>
@@ -394,7 +386,7 @@ export default function Landing() {
                     'Prompt for category, account, or note when rules are unsure',
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2 text-muted">
-                      <span className="material-symbols-outlined text-success text-[18px] shrink-0 mt-0.5">
+                      <span aria-hidden="true" className="material-symbols-outlined text-success text-[18px] shrink-0 mt-0.5">
                         check_circle
                       </span>
                       {item}
@@ -427,7 +419,6 @@ export default function Landing() {
 
         {/* How it works */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <p className="section-label">How it works</p>
           <h2 className="text-h1 font-semibold text-fg mt-3">From zero to full control in four steps.</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">
             {STEPS.map((s) => (
@@ -442,7 +433,6 @@ export default function Landing() {
 
         {/* Who it's for */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <p className="section-label">Perfect for</p>
           <h2 className="text-h1 font-semibold text-fg mt-3">If this sounds like you, Spendt was built for you.</h2>
           <div className="grid md:grid-cols-3 gap-4 mt-10">
             {[
@@ -463,7 +453,7 @@ export default function Landing() {
               },
             ].map((persona) => (
               <Card key={persona.title}>
-                <span className="material-symbols-outlined text-brand text-[28px]">{persona.icon}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-brand text-[28px]">{persona.icon}</span>
                 <h3 className="text-fg font-semibold mt-4">{persona.title}</h3>
                 <p className="text-muted text-[14px] leading-relaxed mt-2">{persona.body}</p>
               </Card>
@@ -473,10 +463,9 @@ export default function Landing() {
 
         {/* Privacy */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <Card variant="gradient" padding="lg">
+          <Card padding="lg">
             <div className="flex flex-col md:flex-row md:items-center gap-8">
               <div className="flex-1">
-                <p className="section-label">Privacy & data</p>
                 <h2 className="text-h1 font-semibold text-fg mt-3">
                   Your finances are nobody else&apos;s business.
                 </h2>
@@ -498,7 +487,7 @@ export default function Landing() {
                     key={badge.label}
                     className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface/60 px-4 py-4"
                   >
-                    <span className="material-symbols-outlined text-brand text-[24px]">{badge.icon}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-brand text-[24px]">{badge.icon}</span>
                     <span className="text-fg text-[12px] font-medium text-center">{badge.label}</span>
                   </div>
                 ))}
@@ -509,7 +498,6 @@ export default function Landing() {
 
         {/* Tech */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <p className="section-label">Under the hood</p>
           <h2 className="text-h1 font-semibold text-fg mt-3">Modern tech. No compromises.</h2>
           <p className="text-muted text-[15px] mt-3 max-w-2xl">
             React 19, TypeScript, Tailwind CSS, Redux Toolkit, IndexedDB, Vite 8, and Capacitor 8 —
@@ -540,7 +528,6 @@ export default function Landing() {
 
         {/* FAQ */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <p className="section-label">FAQ</p>
           <h2 className="text-h1 font-semibold text-fg mt-3">Questions? We have answers.</h2>
           <div className="flex flex-col gap-4 mt-10 max-w-3xl">
             {FAQ.map((item) => (
@@ -554,7 +541,7 @@ export default function Landing() {
 
         {/* Final CTA */}
         <section className="mx-auto max-w-6xl px-4 py-20 md:px-8">
-          <Card variant="gradient" padding="lg" className="text-center">
+          <Card padding="lg" className="text-center">
             <Logo size="md" className="justify-center" />
             <h2 className="text-h1 font-semibold text-fg mt-6">
               Stop guessing. Start knowing.
@@ -565,7 +552,7 @@ export default function Landing() {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
               <Button to="/add" size="lg">
-                <span className="material-symbols-outlined text-[20px]">rocket_launch</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">rocket_launch</span>
                 Get started now
               </Button>
               <Button
@@ -573,7 +560,7 @@ export default function Landing() {
                 size="lg"
                 onClick={() => window.open(LIVE_DEMO, '_blank', 'noopener,noreferrer')}
               >
-                <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">open_in_new</span>
                 Try live demo
               </Button>
             </div>

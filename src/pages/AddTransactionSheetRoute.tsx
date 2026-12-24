@@ -12,7 +12,7 @@ export default function AddTransactionSheetRoute() {
   };
 
   return (
-    <BottomSheet open title="Add Transaction" onClose={close}>
+    <BottomSheet open title="Add transaction" onClose={close}>
       <div className="px-4 pb-4">
         <QuickAddExpense embedded onDone={close} />
       </div>

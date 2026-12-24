@@ -1,207 +1,184 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppSelector } from '../store/hooks';
-import {
-  budgetPeriodLabel,
-  computeBudgetSpent,
-  computeMonthlyIncome,
-  computePreviousMonthSpent,
-  getTopCategory,
-} from '../lib/aggregates';
-import { formatCurrency, getCurrentMonthLabel } from '../lib/format';
-import { categoryStyles } from '../lib/styles';
+import clsx from 'clsx';
 import EmptyState from '../components/EmptyState';
-import { StatCard } from '../components/FinanceCards';
+import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
+import {
+  computeMonthlyIncome,
+  getDailySpend,
+  sumDays,
+  syncCategorySpent,
+} from '../lib/aggregates';
+import { formatCurrency } from '../lib/format';
+import { useAppSelector } from '../store/hooks';
+
+const MONTHS_SHOWN = 6;
+
+const ymd = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 export default function StatsInsights() {
-  const { categories, transactions, user, settings, budgets } = useAppSelector((state) => state.app);
-  const currency = settings.currency;
-  const monthLabel = getCurrentMonthLabel();
+  const { categories, transactions, settings } = useAppSelector((state) => state.app);
+  /** 0 = this month, 1 = last month … */
+  const [monthsAgo, setMonthsAgo] = useState(0);
+  const money = (value: number) =>
+    formatCurrency(value, settings.currency, { maximumFractionDigits: 0 });
 
-  const monthlyIncome = useMemo(() => computeMonthlyIncome(transactions), [transactions]);
-  const previousMonthSpent = useMemo(
-    () => computePreviousMonthSpent(transactions),
-    [transactions],
-  );
-  const budgetCategories = useMemo(
-    () => categories.filter((c) => c.budgetEnabled),
-    [categories],
-  );
-  const topCategory = useMemo(() => getTopCategory(budgetCategories), [budgetCategories]);
-  const sortedCategories = useMemo(
-    () => [...budgetCategories].sort((a, b) => b.spent - a.spent),
-    [budgetCategories],
-  );
-  const activeBudgets = useMemo(() => budgets.filter((b) => b.active), [budgets]);
-  const netSavings = monthlyIncome - user.monthlySpent;
-  const spendingChange =
-    previousMonthSpent > 0
-      ? ((user.monthlySpent - previousMonthSpent) / previousMonthSpent) * 100
-      : null;
+  const now = new Date();
+  const monthAt = (ago: number) => new Date(now.getFullYear(), now.getMonth() - ago, 1);
+  const month = monthAt(monthsAgo);
+  const name = (date: Date, style: 'long' | 'short' = 'long') =>
+    date.toLocaleDateString('en-US', { month: style });
+
+  // One spare month so the oldest bar still has something to compare with.
+  const history = useMemo(() => {
+    const base = new Date();
+    return Array.from({ length: MONTHS_SHOWN + 1 }, (_, ago) =>
+      getDailySpend(transactions, new Date(base.getFullYear(), base.getMonth() - ago, 1)),
+    );
+  }, [transactions]);
+  const totals = history.map((days) => sumDays(days));
+  const tallest = Math.max(...totals.slice(0, MONTHS_SHOWN), 1);
+
+  const spent = totals[monthsAgo]!;
+  const income = computeMonthlyIncome(transactions, month);
+  const saved = income - spent;
+
+  // Compare a running month with the same days of the month before.
+  const through = monthsAgo === 0 ? now.getDate() : 31;
+  const before = sumDays(history[monthsAgo + 1]!, through);
+  const difference = sumDays(history[monthsAgo]!, through) - before;
+  const comparison =
+    before <= 0
+      ? null
+      : `${money(Math.abs(difference))} ${difference >= 0 ? 'more' : 'less'} than ${name(monthAt(monthsAgo + 1))}${
+          monthsAgo === 0 ? ' at this point' : ''
+        }`;
+
+  const byCategory = syncCategorySpent(categories, transactions, month)
+    .filter((c) => c.spent > 0)
+    .sort((a, b) => b.spent - a.spent);
+  const largest = byCategory[0]?.spent ?? 1;
+  const range = `preset=custom&start=${ymd(month)}&end=${ymd(new Date(month.getFullYear(), month.getMonth() + 1, 0))}`;
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="page-title">Insights</h1>
-        <p className="text-muted text-[14px] mt-1">{monthLabel}</p>
-      </div>
+      <PageHeader title="Insights" />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard
-          label="Spent"
-          value={formatCurrency(user.monthlySpent, currency, { maximumFractionDigits: 0 })}
-          hint={
-            spendingChange === null
-              ? 'No prior month'
-              : `${spendingChange >= 0 ? '+' : ''}${spendingChange.toFixed(0)}% vs last month`
-          }
-        />
-        <StatCard
-          label="Income"
-          value={formatCurrency(monthlyIncome, currency, { maximumFractionDigits: 0 })}
-          accent="success"
-        />
-        <StatCard
-          label="Net"
-          value={formatCurrency(netSavings, currency, {
-            maximumFractionDigits: 0,
-            showSign: true,
-          })}
-          hint={netSavings >= 0 ? 'Saved' : 'Deficit'}
-          accent={netSavings >= 0 ? 'success' : 'danger'}
-        />
-        <StatCard
-          label="Budget left"
-          value={formatCurrency(
-            Math.max(0, user.monthlyBudget - user.monthlySpent),
-            currency,
-            { maximumFractionDigits: 0 },
-          )}
-          hint={`${user.monthlyBudget > 0 ? Math.min(100, (user.monthlySpent / user.monthlyBudget) * 100).toFixed(0) : 0}% used`}
-        />
-      </div>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
+        <Card padding="none" className="p-5">
+          <h2 className="text-muted text-[16px]">
+            Spent in {name(month)}
+            {month.getFullYear() !== now.getFullYear() ? ` ${month.getFullYear()}` : ''}
+          </h2>
+          <p className="text-[2.5rem] leading-tight font-semibold text-fg tabular-nums">
+            {money(spent)}
+          </p>
+          {comparison ? <p className="text-muted text-[15px]">{comparison}</p> : null}
 
-      {activeBudgets.length > 0 ? (
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-h2 font-semibold text-fg">Budgets</h2>
-            <Link to="/settings/budgets" className="text-brand text-[13px] font-medium hover:underline">
-              Manage
-            </Link>
-          </div>
-          <div className="flex flex-col gap-3">
-            {activeBudgets.map((budget) => {
-              const spent = computeBudgetSpent(budget, transactions);
-              const percent =
-                budget.amount > 0 ? Math.min(100, (spent / budget.amount) * 100) : 0;
-              const styles = categoryStyles[budget.color];
+          <div className="mt-6 grid grid-cols-6 gap-2" role="group" aria-label="Choose a month">
+            {Array.from({ length: MONTHS_SHOWN }, (_, i) => MONTHS_SHOWN - 1 - i).map((ago) => {
+              const active = ago === monthsAgo;
+              const date = monthAt(ago);
               return (
-                <div key={budget.id}>
-                  <div className="flex items-center justify-between gap-3 mb-1.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`material-symbols-outlined text-[18px] ${styles.text}`}>
-                        {budget.icon}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-fg font-medium truncate">{budget.name}</div>
-                        <div className="text-muted text-[12px]">{budgetPeriodLabel(budget)}</div>
-                      </div>
-                    </div>
-                    <div className="text-muted text-[12px] tabular-nums shrink-0">
-                      {formatCurrency(spent, currency, { maximumFractionDigits: 0 })} /{' '}
-                      {formatCurrency(budget.amount, currency, { maximumFractionDigits: 0 })}
-                    </div>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-surface overflow-hidden">
-                    <div className={`h-full ${styles.bar}`} style={{ width: `${percent}%` }} />
-                  </div>
-                </div>
+                <button
+                  key={ago}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${name(date)} ${date.getFullYear()}, ${money(totals[ago]!)} spent`}
+                  title={money(totals[ago]!)}
+                  onClick={() => setMonthsAgo(ago)}
+                  className="group flex flex-col items-center gap-2 rounded-lg"
+                >
+                  <span className="flex h-28 w-full items-end justify-center border-b border-border-strong">
+                    <span
+                      className={clsx(
+                        'w-6 rounded-t transition-colors',
+                        active ? 'bg-brand' : 'bg-brand/30 group-hover:bg-brand/50',
+                      )}
+                      style={{ height: `${(totals[ago]! / tallest) * 100}%` }}
+                    />
+                  </span>
+                  <span
+                    className={clsx(
+                      'text-[14px]',
+                      active ? 'text-fg font-semibold' : 'text-muted font-medium',
+                    )}
+                  >
+                    {name(date, 'short')}
+                  </span>
+                </button>
               );
             })}
           </div>
-        </Card>
-      ) : null}
 
-      {topCategory && topCategory.spent > 0 ? (
-        <Card variant="gradient">
-          <p className="section-label">Top category</p>
-          <div className="flex items-center gap-3 mt-2">
-            <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center border ${categoryStyles[topCategory.color].bg} ${categoryStyles[topCategory.color].border}`}
-            >
-              <span
-                className={`material-symbols-outlined ${categoryStyles[topCategory.color].text}`}
-              >
-                {topCategory.icon}
-              </span>
+          <dl className="mt-5 pt-4 border-t border-border grid grid-cols-2 gap-4">
+            <div>
+              <dt className="text-muted text-[15px]">Money in</dt>
+              <dd className="text-fg text-[1.25rem] font-semibold tabular-nums">{money(income)}</dd>
             </div>
             <div>
-              <div className="text-fg font-semibold text-h2">{topCategory.name}</div>
-              <div className="text-muted text-[13px] tabular-nums">
-                {formatCurrency(topCategory.spent, currency, { maximumFractionDigits: 0 })}{' '}
-                this month
-              </div>
+              <dt className="text-muted text-[15px]">{saved >= 0 ? 'Kept' : 'Overspent'}</dt>
+              <dd
+                className={clsx(
+                  'text-[1.25rem] font-semibold tabular-nums',
+                  saved >= 0 ? 'text-success' : 'text-danger',
+                )}
+              >
+                {money(Math.abs(saved))}
+              </dd>
             </div>
-          </div>
+          </dl>
         </Card>
-      ) : null}
 
-      <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-h2 font-semibold text-fg">By category</h2>
-          <span className="text-muted text-[12px]">This month</span>
-        </div>
-
-        {sortedCategories.length === 0 ? (
-          <EmptyState
-            icon="leaderboard"
-            title="No data yet"
-            description="Add expenses to see category breakdown."
-            action={{ label: 'Add expense', to: '/add' }}
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {sortedCategories.map((category) => {
-              const styles = categoryStyles[category.color];
-              const percent =
-                category.budget > 0
-                  ? Math.min(100, (category.spent / category.budget) * 100)
-                  : 0;
-
-              return (
-                <div key={category.id}>
-                  <div className="flex items-center justify-between gap-4 mb-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center border ${styles.bg} ${styles.border}`}
-                      >
-                        <span className={`material-symbols-outlined text-[16px] ${styles.text}`}>
-                          {category.icon}
+        <section>
+          <h2 className="text-h2 font-semibold text-fg px-1 mb-2">Where it went</h2>
+          <Card padding="none" className="p-2">
+            {byCategory.length === 0 ? (
+              <EmptyState
+                icon="bar_chart"
+                title={`No spending in ${name(month)}`}
+                description="Pick another month or add an expense."
+              />
+            ) : (
+              <ul>
+                {byCategory.map((category) => (
+                  <li key={category.id}>
+                    <Link
+                      to={`/transactions?type=expense&cat=${category.id}&${range}`}
+                      className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2"
+                    >
+                      <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-muted">
+                        {category.icon}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-3 text-[16px]">
+                          <span className="text-fg font-medium truncate">{category.name}</span>
+                          <span className="shrink-0 text-fg font-semibold tabular-nums">
+                            {money(category.spent)}
+                          </span>
                         </span>
-                      </div>
-                      <span className="text-fg font-medium truncate">{category.name}</span>
-                    </div>
-                    <div className="text-right text-[13px] tabular-nums">
-                      <span className="text-fg font-medium">
-                        {formatCurrency(category.spent, currency, { maximumFractionDigits: 0 })}
+                        <span className="mt-1.5 flex items-center gap-3">
+                          <span aria-hidden="true" className="flex-1">
+                            <span
+                              className="block h-2 rounded-r bg-brand"
+                              style={{ width: `${(category.spent / largest) * 100}%` }}
+                            />
+                          </span>
+                          <span className="w-9 text-right text-muted text-[14px] tabular-nums">
+                            {Math.round((category.spent / spent) * 100)}%
+                          </span>
+                        </span>
                       </span>
-                      <span className="text-muted">
-                        {' '}
-                        /{' '}
-                        {formatCurrency(category.budget, currency, { maximumFractionDigits: 0 })}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="h-2 rounded-full bg-surface-2 overflow-hidden">
-                    <div className={`h-full ${styles.bar}`} style={{ width: `${percent}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </section>
+      </div>
     </div>
   );
 }

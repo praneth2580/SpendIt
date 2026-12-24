@@ -6,7 +6,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { deleteTransaction, updateTransaction } from '../store/appSlice';
-import { formatCurrency, formatTransactionDate, getCurrencySymbol } from '../lib/format';
+import { formatCurrency, fromDatetimeLocalValue, getCurrencySymbol, toDatetimeLocalValue } from '../lib/format';
 import { evaluateAmount, formatAmountValue, formatExpression, isCalculation } from '../lib/calc';
 import AmountCalculator from '../components/AmountCalculator';
 import BottomSheet from '../components/BottomSheet';
@@ -22,20 +22,10 @@ import { paymentRoleLabel } from '../lib/payment';
 import PersonPicker from '../components/PersonPicker';
 import RefundLinksEditor from '../components/RefundLinksEditor';
 import { personRoleLabel } from '../lib/people';
+import PageHeader from '../components/PageHeader';
 import ExpenseRefunds from '../components/ExpenseRefunds';
 import type { PaymentMethod, RefundKind } from '../store/types';
 import PickerTile, { PickerRail } from '../components/PickerTile';
-import { categoryStyles, iconColorStyles } from '../lib/styles';
-
-function toDatetimeLocalValue(isoDate: string): string {
-  const date = new Date(isoDate);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function fromDatetimeLocalValue(value: string): string {
-  return new Date(value).toISOString();
-}
 
 export default function TransactionDetail() {
   const { id } = useParams<{ id: string }>();
@@ -126,7 +116,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           to="/transactions"
           className="inline-flex items-center gap-1 text-brand text-[14px] font-medium w-fit"
         >
-          <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[20px]">arrow_back</span>
           Back
         </Link>
         <Card padding="lg" className="text-center">
@@ -142,7 +132,6 @@ function TransactionEditor({ id }: { id: string | undefined }) {
     );
   }
 
-  const iconStyle = iconColorStyles[transaction.iconColor];
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -221,60 +210,35 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   return (
     <>
       <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/transactions"
-            className="h-10 w-10 rounded-2xl border border-border bg-surface-2 hover:bg-elevated transition-colors flex items-center justify-center shrink-0"
-            aria-label="Back to transactions"
-          >
-            <span className="material-symbols-outlined text-muted">arrow_back</span>
-          </Link>
-          <div className="min-w-0 flex-1">
-            <h1 className="page-title truncate">Edit transaction</h1>
-            <p className="text-muted text-[13px] mt-0.5">
-              {formatTransactionDate(transaction.createdAt)}
-            </p>
-          </div>
-        </div>
-
-        <Card padding="md" className="flex items-center gap-4">
-          <div
-            className={clsx(
-              'w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border',
-              iconStyle.bg,
-              iconStyle.border,
-            )}
-          >
-            <span className={clsx('material-symbols-outlined', iconStyle.text)}>
-              {transaction.icon}
-            </span>
-          </div>
-          <div className="min-w-0">
-            <p className="text-fg font-semibold truncate">{transaction.merchant}</p>
-            <p
-              className={clsx(
-                'text-h2 font-bold tabular-nums mt-0.5',
-                transaction.amount > 0 ? 'text-success' : 'text-fg',
-              )}
+        <PageHeader
+          title={transaction.merchant}
+          back={{ to: '/transactions', label: 'Back to activity' }}
+          actions={
+            <button
+              type="button"
+              aria-label="Delete transaction"
+              disabled={saving || deleting}
+              onClick={() => setShowDeleteConfirm(true)}
+              className="-mr-2.5 h-11 w-11 shrink-0 rounded-full flex items-center justify-center text-danger hover:bg-danger-muted"
             >
-              {formatCurrency(transaction.amount, currency, { showSign: true })}
-            </p>
-          </div>
-        </Card>
+              <span aria-hidden="true" className="material-symbols-outlined">delete</span>
+            </button>
+          }
+        />
 
         {transaction.type === 'expense' ? <ExpenseRefunds expense={transaction} /> : null}
 
         <form onSubmit={handleSave} className="flex flex-col gap-5">
-          <div className="flex p-1 rounded-2xl bg-surface-2 border border-border">
+          <div className="flex p-1 rounded-xl bg-surface">
             {(['expense', 'income', 'transfer'] as const).map((value) => (
               <button
                 key={value}
                 type="button"
                 onClick={() => setType(value)}
                 className={clsx(
-                  'flex-1 py-2.5 rounded-xl text-[14px] font-medium capitalize transition-all',
+                  'flex-1 h-10 rounded-lg text-[15px] font-semibold capitalize transition-colors',
                   resolvedType === value
-                    ? 'bg-surface text-fg shadow-card'
+                    ? 'bg-brand-muted text-brand'
                     : 'text-muted',
                 )}
               >
@@ -292,20 +256,20 @@ function TransactionEditor({ id }: { id: string | undefined }) {
               id="tx-amount"
               aria-labelledby="tx-amount-label tx-amount"
               onClick={() => setShowCalculator(true)}
-              className="w-full flex items-center gap-2 rounded-2xl border border-border bg-surface-2 px-4 py-3 text-left hover:bg-elevated transition-colors"
+              className="w-full flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-left"
             >
               <span className="text-muted text-[15px]">{currencySymbol}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-fg text-h2 font-semibold tabular-nums">
+                <span className="block text-fg text-[1.75rem] leading-tight font-semibold tabular-nums">
                   {amountResult.ok ? formatAmountValue(amountResult.value) : '—'}
                 </span>
                 {isCalculation(resolvedAmount) ? (
-                  <span className="block text-muted text-[13px] tabular-nums truncate">
+                  <span className="block text-muted text-[14px] tabular-nums truncate">
                     {formatExpression(resolvedAmount)}
                   </span>
                 ) : null}
               </span>
-              <span className="material-symbols-outlined text-[20px] text-muted">calculate</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-muted">calculate</span>
             </button>
           </div>
 
@@ -313,29 +277,26 @@ function TransactionEditor({ id }: { id: string | undefined }) {
             <label className="section-label mb-2 block" htmlFor="tx-merchant">
               Description
             </label>
-            <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-3">
-              <span className="material-symbols-outlined text-muted">edit_note</span>
-              <input
-                id="tx-merchant"
-                type="text"
-                value={resolvedMerchant}
-                onChange={(event) => setMerchant(event.target.value)}
-                className="flex-1 bg-transparent text-fg outline-none placeholder:text-subtle"
-                placeholder="Merchant or note"
-              />
-            </div>
+            <input
+              id="tx-merchant"
+              type="text"
+              value={resolvedMerchant}
+              onChange={(event) => setMerchant(event.target.value)}
+              className="input-field !bg-surface"
+              placeholder="Where or what?"
+            />
           </div>
 
           <div>
             <label className="section-label mb-2 block" htmlFor="tx-date">
-              Date & time
+              When
             </label>
             <input
               id="tx-date"
               type="datetime-local"
               value={resolvedCreatedAt}
               onChange={(event) => setCreatedAtLocal(event.target.value)}
-              className="input-field"
+              className="input-field !bg-surface"
             />
           </div>
 
@@ -346,7 +307,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 <div>
                   <p className="section-label mb-2">From account</p>
                   {accounts.length === 0 ? (
-                    <p className="text-muted text-[13px]">
+                    <p className="text-muted text-[14px]">
                       Add an account in{' '}
                       <Link to="/settings" className="text-brand">
                         Settings
@@ -371,7 +332,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 <div>
                   <p className="section-label mb-2">To account</p>
                   {accounts.length === 0 ? (
-                    <p className="text-muted text-[13px]">
+                    <p className="text-muted text-[14px]">
                       Add an account in{' '}
                       <Link to="/settings" className="text-brand">
                         Settings
@@ -392,14 +353,14 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                     </PickerRail>
                   )}
                   {selectedFromAccount && selectedToAccount && selectedFromAccount.id === selectedToAccount.id ? (
-                    <p className="text-danger text-[12px] mt-2">
+                    <p className="text-danger text-[13px] mt-2">
                       From and To accounts must be different.
                     </p>
                   ) : null}
                 </div>
               </div>
             ) : accounts.length === 0 ? (
-              <p className="text-muted text-[13px]">
+              <p className="text-muted text-[14px]">
                 Add an account in{' '}
                 <Link to="/settings" className="text-brand">
                   Settings
@@ -425,13 +386,12 @@ function TransactionEditor({ id }: { id: string | undefined }) {
             <div>
               <p className="section-label mb-2">Category</p>
               {categories.length === 0 ? (
-                <p className="text-muted text-[13px]">
+                <p className="text-muted text-[14px]">
                   Create a category when adding expenses from the home screen.
                 </p>
               ) : (
                 <PickerRail>
                   {categories.map((category) => {
-                    const styles = categoryStyles[category.color];
                     const active = category.id === resolvedCategoryId;
                     return (
                       <PickerTile
@@ -440,22 +400,13 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                         onClick={() => setCategoryId(category.id)}
                         icon={category.icon}
                         label={category.name}
-                        iconClassName={active ? styles.text : 'text-muted'}
                       />
                     );
                   })}
                 </PickerRail>
               )}
             </div>
-          ) : resolvedType === 'income' ? (
-            <div className="rounded-2xl bg-success-muted border border-success/20 px-4 py-3 text-success text-[13px]">
-              Income is not tied to a spending category.
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-brand-muted border border-brand/25 px-4 py-3 text-brand text-[13px]">
-              Transfers move money between accounts and don’t affect spending totals.
-            </div>
-          )}
+          ) : null}
 
           {resolvedType !== 'transfer' ? (
             <>
@@ -483,9 +434,9 @@ function TransactionEditor({ id }: { id: string | undefined }) {
             />
           ) : null}
 
-          <div className="flex flex-col gap-2 pt-1">
+          <div className="sticky bottom-0 -mx-4 bg-app px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2 md:static md:mx-0 md:px-0">
             {refundConflict ? (
-              <p className="text-danger text-[13px]">
+              <p className="text-danger text-[14px]">
                 {formatCurrency(refundedOnThis, currency)} is already paid back on this expense.
                 Keep it an expense of at least that amount, or unlink the money back first.
               </p>
@@ -506,15 +457,6 @@ function TransactionEditor({ id }: { id: string | undefined }) {
               }
             >
               {saving ? 'Saving…' : 'Save changes'}
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              fullWidth
-              disabled={saving || deleting}
-              onClick={() => setShowDeleteConfirm(true)}
-            >
-              Delete transaction
             </Button>
           </div>
         </form>

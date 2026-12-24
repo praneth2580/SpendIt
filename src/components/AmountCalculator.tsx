@@ -205,7 +205,7 @@ export default function AmountCalculator({
               kind === 'tool' && 'text-muted text-[1.0625rem] font-medium hover:bg-surface-2',
             )}
           >
-            {icon ? <span className="material-symbols-outlined">{icon}</span> : label}
+            {icon ? <span aria-hidden="true" className="material-symbols-outlined">{icon}</span> : label}
           </button>
         ))}
       </div>

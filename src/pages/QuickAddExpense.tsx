@@ -32,12 +32,25 @@ import { personRoleLabel } from '../lib/people';
 import type { PaymentMethod, RefundKind } from '../store/types';
 import CategoryGrid from '../components/CategoryGrid';
 import NameSuggestions from '../components/NameSuggestions';
+import ShareEditor from '../components/ShareEditor';
+import SplitEditor from '../components/SplitEditor';
+import { NO_SHARES, resolveShares, type ShareDraft } from '../lib/debts';
+import { resolveSplits, type SplitDraft } from '../lib/splits';
 import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import Button from '../components/ui/Button';
 
 /** What the lower half of the screen is showing. */
-type Panel = 'pad' | 'name' | 'account' | 'date' | 'person' | 'method' | 'refund';
+type Panel =
+  | 'pad'
+  | 'name'
+  | 'account'
+  | 'date'
+  | 'person'
+  | 'method'
+  | 'refund'
+  | 'split'
+  | 'share';
 
 const TYPES = ['expense', 'income', 'transfer'] as const;
 
@@ -90,6 +103,8 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
     parsePaymentMethod(searchParams.get('paymentMethod')),
   );
   const [dateLocal, setDateLocal] = useState('');
+  const [splitDrafts, setSplitDrafts] = useState<SplitDraft[]>([]);
+  const [shareDraft, setShareDraft] = useState<ShareDraft>(NO_SHARES);
   const { categories, accounts, settings, transactions, people } = useAppSelector(
     (state) => state.app,
   );
@@ -157,13 +172,22 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
     : refundKindName(refundKind);
   const refundIsValid = type !== 'income' || refund.valid;
 
+  const share = resolveShares(shareDraft, resolvedNumericAmount);
+  const paidBy =
+    type === 'expense' ? people.find((p) => p.id === shareDraft.paidById) : undefined;
+  // When someone else paid, only your part is your expense.
+  const expenseAmount = paidBy ? share.mine : resolvedNumericAmount;
+  const split = resolveSplits(splitDrafts, expenseAmount, activeCategoryId);
+  const partsAreValid = type !== 'expense' || (!share.error && !split.error);
+
   const canSave =
     amountIsValid &&
     refundIsValid &&
+    partsAreValid &&
     (type === 'transfer'
       ? Boolean(selectedFromAccount && selectedToAccount) &&
         selectedFromAccount?.id !== selectedToAccount?.id
-      : Boolean(selectedAccount) && (type !== 'expense' || Boolean(selectedCategory)));
+      : Boolean(selectedAccount || paidBy) && (type !== 'expense' || Boolean(selectedCategory)));
 
   const save = async () => {
     // A ref, because a second tap can land before `saving` has re-rendered.
@@ -189,7 +213,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
           merchant,
           amount:
             type === 'expense'
-              ? -Math.abs(resolvedNumericAmount)
+              ? -Math.abs(expenseAmount)
               : type === 'income'
                 ? Math.abs(resolvedNumericAmount)
                 : Math.abs(resolvedNumericAmount),
@@ -201,14 +225,17 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                 : (selectedCategory?.icon ?? 'payments'),
           iconColor: type === 'transfer' ? 'primary' : type === 'income' ? 'secondary' : 'white',
           categoryId: type === 'expense' ? selectedCategory?.id : undefined,
-          accountId: type === 'transfer' ? undefined : selectedAccount?.id,
+          accountId: type === 'transfer' || paidBy ? undefined : selectedAccount?.id,
           fromAccountId: type === 'transfer' ? selectedFromAccount?.id : undefined,
           toAccountId: type === 'transfer' ? selectedToAccount?.id : undefined,
           type: type as 'expense' | 'income' | 'transfer',
           createdAt: dateLocal ? fromDatetimeLocalValue(dateLocal) : undefined,
           personId:
             type !== 'transfer' && people.some((p) => p.id === personId) ? personId : undefined,
-          paymentMethod: type === 'transfer' ? undefined : paymentMethod,
+          paymentMethod: type === 'transfer' || paidBy ? undefined : paymentMethod,
+          splits: type === 'expense' && split.splits.length > 0 ? split.splits : undefined,
+          shares: type === 'expense' && share.shares.length > 0 ? share.shares : undefined,
+          paidById: paidBy?.id,
           refundKind: type === 'income' && refund.rows.length > 0 ? refundKind : undefined,
           refundLinks:
             type === 'income' && refund.rows.length > 0
@@ -228,7 +255,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
 
     announceSaved({
       id,
-      message: `Saved ${formatCurrency(resolvedNumericAmount, settings.currency)}, ${merchant}`,
+      message: `Saved ${formatCurrency(expenseAmount, settings.currency)}, ${merchant}`,
     });
     onClose();
   };
@@ -266,7 +293,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const smsTwin =
-    enteredAmount && type !== 'transfer'
+    enteredAmount && type !== 'transfer' && !paidBy
       ? findSmsTwin(transactions, { type, amount: enteredAmount, date: when ?? new Date() })
       : undefined;
   const whenLabel =
@@ -282,7 +309,9 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
       ? 'Choose a category'
       : type === 'transfer' && activeFromAccountId === activeToAccountId
         ? 'Choose two different accounts'
-        : `Save ${type}`;
+        : !partsAreValid
+          ? 'Check the parts'
+          : `Save ${type}`;
 
   const accountRail = (label: string, activeId: string, onSelect: (id: string) => void) => (
     <div role="group" aria-label={label}>
@@ -461,7 +490,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                     : 'Note (optional)'
             }
           />
-          {type !== 'transfer' && selectedAccount
+          {type !== 'transfer' && selectedAccount && !paidBy
             ? detail('account', selectedAccount.icon, selectedAccount.name, true)
             : null}
         </div>
@@ -499,6 +528,28 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
               paymentMethodName(paymentMethod) ?? paymentRoleLabel(type),
               Boolean(paymentMethod),
             )}
+            {type === 'expense' ? (
+              <>
+                {detail(
+                  'share',
+                  'group',
+                  paidBy
+                    ? `${paidBy.name} paid`
+                    : shareDraft.people.length > 0
+                      ? `Shared with ${shareDraft.people.length}`
+                      : 'Share',
+                  Boolean(paidBy) || shareDraft.people.length > 0,
+                )}
+                {categories.length > 1
+                  ? detail(
+                      'split',
+                      'call_split',
+                      splitDrafts.length > 0 ? `${splitDrafts.length + 1} categories` : 'Split',
+                      splitDrafts.length > 0,
+                    )
+                  : null}
+              </>
+            ) : null}
             {type === 'income'
               ? detail(
                   'refund',
@@ -563,6 +614,19 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
               setPaymentMethod(method);
               setPanel('pad');
             }}
+          />
+        ) : null}
+        {type === 'expense' && panel === 'share' ? (
+          <ShareEditor draft={shareDraft} onChange={setShareDraft} resolved={share} />
+        ) : null}
+        {type === 'expense' &&
+        (panel === 'split' || (splitDrafts.length > 0 && split.error && amountIsValid)) ? (
+          <SplitEditor
+            drafts={splitDrafts}
+            onChange={setSplitDrafts}
+            mainCategoryId={activeCategoryId}
+            rest={split.rest}
+            error={amountIsValid ? split.error : undefined}
           />
         ) : null}
         {type === 'income' && (panel === 'refund' || !refundIsValid) ? (

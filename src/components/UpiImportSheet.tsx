@@ -53,7 +53,9 @@ function PaymentSheet({ payment }: { payment: PendingUpiImport }) {
   const save = () =>
     run(async () => {
       const details = { ...payment, name: name.trim(), categoryId: categoryId || undefined, accountId };
-      await savePayment(details);
+      const corrected =
+        details.name !== payment.smsName || details.categoryId !== payment.categoryId;
+      await savePayment(details, corrected && Boolean(details.name));
       announcePayment(details);
     });
 
@@ -88,6 +90,12 @@ function PaymentSheet({ payment }: { payment: PendingUpiImport }) {
             placeholder="Name"
           />
         </label>
+
+        {payment.smsName && payment.name !== payment.smsName && !typing ? (
+          <p className="-mt-2 text-[14px] text-muted">
+            The bank calls it {payment.smsName}. You named it {payment.name} before.
+          </p>
+        ) : null}
 
         {repeats.length > 0 ? (
           <NameSuggestions

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getDailySpend, sumDays } from '../lib/aggregates';
 import { formatCurrency } from '../lib/format';
+import { dayOfMonth, getMonthStart } from '../lib/month';
 import type { MonthPlan } from '../lib/monthPlan';
 import type { Budget, Transaction } from '../store/types';
 
@@ -19,13 +20,14 @@ type SpendingPaceProps = {
 export default function SpendingPace({ transactions, plan, budget, currency }: SpendingPaceProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const now = new Date();
-  const today = now.getDate();
+  const today = dayOfMonth(now);
+  const start = getMonthStart(now);
   const days = getDailySpend(transactions, now, budget);
   const total = days.length;
   const { limit, spent, left, bills, free, carried, daysLeft, perDay } = plan;
   const money = (value: number) => formatCurrency(value, currency, { maximumFractionDigits: 0 });
   const dayName = (day: number) =>
-    new Date(now.getFullYear(), now.getMonth(), day).toLocaleDateString('en-GB', {
+    new Date(start.getFullYear(), start.getMonth(), start.getDate() + day - 1).toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',
     });

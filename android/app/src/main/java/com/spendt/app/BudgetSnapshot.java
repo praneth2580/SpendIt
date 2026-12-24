@@ -8,8 +8,10 @@ public final class BudgetSnapshot {
 
     /** What the app saved: one month in detail, and what it knows about the month after. */
     static final class Saved {
-        /** Month {@code limit}, {@code spent} and {@code bills} belong to, e.g. "2026-12" */
+        /** Month in which the budget month started, that {@code limit}, {@code spent} and {@code bills} belong to, e.g. "2026-12" */
         String month = "";
+        /** Day on which a budget month starts */
+        int startDay = 1;
         double limit;
         double spent;
         /** Unpaid recurring payments due in {@code month} */
@@ -34,13 +36,25 @@ public final class BudgetSnapshot {
         this.daysLeft = daysLeft;
     }
 
-    static String monthOf(Calendar day) {
+    /** First day of the budget month containing {@code day}. Start days go up to 28. */
+    private static Calendar startOf(Calendar day, int startDay) {
+        Calendar start = (Calendar) day.clone();
+        start.set(Calendar.DAY_OF_MONTH, startDay);
+        if (day.get(Calendar.DAY_OF_MONTH) < startDay) start.add(Calendar.MONTH, -1);
+        return start;
+    }
+
+    static String monthOf(Calendar date, int startDay) {
+        Calendar day = startOf(date, startDay);
         return String.format(Locale.US, "%04d-%02d", day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1);
     }
 
     static BudgetSnapshot forDay(Saved saved, Calendar today) {
-        String current = monthOf(today);
-        int days = today.getActualMaximum(Calendar.DAY_OF_MONTH) - today.get(Calendar.DAY_OF_MONTH) + 1;
+        String current = monthOf(today, saved.startDay);
+        Calendar start = startOf(today, saved.startDay);
+        int length = start.getActualMaximum(Calendar.DAY_OF_MONTH);
+        int day = today.get(Calendar.DAY_OF_MONTH) - saved.startDay;
+        int days = day >= 0 ? length - day : -day;
         if (current.equals(saved.month)) {
             return new BudgetSnapshot(saved.limit, saved.spent, saved.bills, days);
         }

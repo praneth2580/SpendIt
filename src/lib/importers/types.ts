@@ -1,3 +1,4 @@
+import type { NamedAmount } from '../csv';
 import type { PaymentMethod, RefundKind, RefundLink, Transaction, TransactionType } from '../../store/types';
 
 export type ImportSourceId = 'auto' | 'spendt' | 'ivy' | 'cashew';
@@ -20,6 +21,11 @@ export type NormalizedImportTx = {
   refundLinks?: RefundLink[];
   refundKind?: RefundKind;
   paymentMethod?: PaymentMethod;
+  splits?: NamedAmount[];
+  shares?: NamedAmount[];
+  paidByName?: string;
+  settlesDebt?: boolean;
+  offsetId?: string;
 };
 
 export type AdapterParseResult = {

@@ -54,6 +54,41 @@ export interface Transaction {
   paymentMethod?: PaymentMethod;
   /** A payment message found to be about this entry, which was added another way */
   smsId?: string;
+  /** Name in the bank's message, before any change. Payments to it later use the same details. */
+  smsName?: string;
+  /** When the name, category or person of a message payment was last changed by hand */
+  correctedAt?: string;
+  /** Expense only: parts in other categories. `categoryId` gets the rest. */
+  splits?: CategorySplit[];
+  /** Expense only: what others owe you for it */
+  shares?: PersonShare[];
+  /** Expense only: this person paid and you owe them `amount`, so no account is used */
+  paidById?: string;
+  /** Transfer only: you paid `personId` back. There is no account it goes to. */
+  settlesDebt?: boolean;
+  /** Two entries with the same id cancel out what two people owed each other. No account. */
+  offsetId?: string;
+}
+
+export interface CategorySplit {
+  categoryId: string;
+  amount: number;
+}
+
+export interface PersonShare {
+  personId: string;
+  amount: number;
+}
+
+/** A card bill the bank wrote about. */
+export interface CardBill {
+  /** One per card, so a reminder replaces the first message */
+  id: string;
+  name: string;
+  amount: number;
+  /** yyyy-mm-dd */
+  dueOn: string;
+  paid?: boolean;
 }
 
 export interface Category {
@@ -109,6 +144,12 @@ export interface AppSettings {
   recurringMatchWindowDays?: number;
   /** Amount match tolerance in percent (e.g. 5 = ±5%) */
   recurringAmountTolerancePercent?: number;
+  /** First day of the month for budgets, Home and Insights. 1 when not set. */
+  monthStartDay?: number;
+  /** Card bills, including recently paid ones */
+  cardBills?: CardBill[];
+  /** Suggestions the person said no to */
+  hiddenSuggestions?: string[];
 }
 
 export type ExtractionTransactionType = 'any' | 'expense' | 'income';
@@ -150,6 +191,9 @@ export interface PendingUpiImport {
   body: string;
   timestamp: number;
   dedupeKey: string;
+  /** Name in the message, when it had one */
+  smsName?: string;
+  personId?: string;
   /** A rule says to save these without asking */
   skipAsking: boolean;
 }

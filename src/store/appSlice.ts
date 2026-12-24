@@ -20,6 +20,8 @@ import {
   findMatchingTransaction,
   processRecurringRules,
 } from '../lib/recurring';
+import { setMonthStartDay } from '../lib/month';
+import { involvesPerson } from '../lib/people';
 import { withRollover } from '../lib/rollover';
 import {
   clearDatabase,
@@ -120,6 +122,7 @@ function withDerivedState(
   settings: AppSettings,
   budgets: Budget[],
 ) {
+  setMonthStartDay(settings.monthStartDay);
   const syncedCategories = syncCategorySpent(categories, transactions);
   const syncedAccounts = syncAccountBalances(accounts, transactions);
   const sorted = sortBudgets(budgets);
@@ -196,8 +199,10 @@ function syncRecurringAfterChanges(
     new Date(),
     queuedRuleIds,
   );
+  // A question is answered once its payment turned up and the rule moved on.
+  const nextRuns = new Map(result.recurringRules.map((rule) => [rule.id, rule.nextRunAt]));
   const mergedPending = [
-    ...queueAfterResolve,
+    ...queueAfterResolve.filter((p) => !((nextRuns.get(p.ruleId) ?? '') > p.dueAt)),
     ...result.pending.filter((p) => !queuedRuleIds.has(p.ruleId)),
   ];
   return {
@@ -483,6 +488,21 @@ export const updateTransaction = createAsyncThunk(
       ...payload,
       createdAt: payload.createdAt ?? existing.createdAt,
     };
+    if (
+      existing.id.startsWith('sms-') &&
+      // Turning a payment into a transfer says nothing about its name.
+      existing.type !== 'transfer' &&
+      updated.type !== 'transfer' &&
+      (updated.merchant !== existing.merchant ||
+        updated.categoryId !== existing.categoryId ||
+        updated.personId !== existing.personId)
+    ) {
+      updated.correctedAt = new Date().toISOString();
+      // Saved by version 0.3, which didn't keep the bank's name separately.
+      if (!existing.smsName && existing.merchant !== 'Payment from SMS') {
+        updated.smsName = existing.merchant;
+      }
+    }
 
     const edited = state.app.transactions.map((transaction) =>
       transaction.id === updated.id ? updated : transaction,
@@ -514,9 +534,14 @@ export const deleteTransaction = createAsyncThunk(
   'app/deleteTransaction',
   async (id: string, { getState }) => {
     const state = getState() as { app: AppDataState };
+    const offsetId = state.app.transactions.find((t) => t.id === id)?.offsetId;
+    // Debts set off against each other only make sense together.
+    const removed = offsetId
+      ? state.app.transactions.filter((t) => t.offsetId === offsetId).map((t) => t.id)
+      : [id];
     // Refunds of a deleted expense lose that link and count as income again.
     const { transactions: nextTransactions, changedIds } = reconcileRefundLinks(
-      state.app.transactions.filter((transaction) => transaction.id !== id),
+      state.app.transactions.filter((transaction) => !removed.includes(transaction.id)),
     );
     const nextState = withDerivedState(
       nextTransactions,
@@ -526,7 +551,7 @@ export const deleteTransaction = createAsyncThunk(
       state.app.budgets,
     );
 
-    await deleteStoredTransaction(id);
+    for (const removedId of removed) await deleteStoredTransaction(removedId);
     await saveTransactions(nextTransactions.filter((t) => changedIds.includes(t.id)));
     await saveAllCategories(nextState.categories);
 
@@ -563,11 +588,18 @@ export const removePerson = createAsyncThunk(
   async (id: string, { getState }) => {
     const state = getState() as { app: AppDataState };
     const transactions = state.app.transactions.map((t) =>
-      t.personId === id ? { ...t, personId: undefined } : t,
+      involvesPerson(t, id)
+        ? {
+            ...t,
+            personId: t.personId === id ? undefined : t.personId,
+            paidById: t.paidById === id ? undefined : t.paidById,
+            shares: t.shares?.filter((share) => share.personId !== id),
+          }
+        : t,
     );
     await deleteStoredPerson(
       id,
-      transactions.filter((_, i) => state.app.transactions[i]!.personId === id),
+      transactions.filter((_, i) => involvesPerson(state.app.transactions[i]!, id)),
     );
     return { people: state.app.people.filter((p) => p.id !== id), transactions };
   },

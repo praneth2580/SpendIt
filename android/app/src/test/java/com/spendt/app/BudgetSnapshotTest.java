@@ -37,6 +37,26 @@ public class BudgetSnapshotTest {
     }
 
     @Test
+    public void monthCanStartOnPayday() {
+        BudgetSnapshot.Saved saved = december(31000, 1000);
+        saved.startDay = 25;
+        saved.month = "2026-11";
+        saved.nextMonth = "2026-12";
+        BudgetSnapshot last = BudgetSnapshot.forDay(saved, day(2026, 12, 24));
+        assertEquals(1, last.daysLeft);
+        assertEquals(1000, last.spent, 0);
+        BudgetSnapshot first = BudgetSnapshot.forDay(saved, day(2026, 12, 25));
+        assertEquals(31, first.daysLeft);
+        assertEquals(0, first.spent, 0);
+        saved.month = "2026-12";
+        assertEquals(24, BudgetSnapshot.forDay(saved, day(2027, 1, 1)).daysLeft);
+        assertEquals(1000, BudgetSnapshot.forDay(saved, day(2027, 1, 24)).spent, 0);
+        saved.month = "2027-02";
+        assertEquals(24, BudgetSnapshot.forDay(saved, day(2027, 3, 1)).daysLeft);
+        assertEquals(28, BudgetSnapshot.forDay(saved, day(2027, 2, 25)).daysLeft);
+    }
+
+    @Test
     public void newMonthCarriesLeftoverAndItsOwnBills() {
         BudgetSnapshot.Saved saved = december(31000, 20000);
         saved.bills = 1000;

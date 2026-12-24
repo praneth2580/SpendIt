@@ -91,13 +91,6 @@ export function groupTransactionsByDate(transactions: Transaction[]) {
   return Array.from(groups.entries());
 }
 
-export function getCurrentMonthLabel(referenceDate = new Date()): string {
-  return referenceDate.toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
-}
-
 export function toDatetimeLocalValue(isoDate: string): string {
   const date = new Date(isoDate);
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -106,4 +99,10 @@ export function toDatetimeLocalValue(isoDate: string): string {
 
 export function fromDatetimeLocalValue(value: string): string {
   return new Date(value).toISOString();
+}
+
+/** Keeps digits and one decimal point with two places. */
+export function cleanAmount(raw: string): string {
+  const [whole, ...rest] = raw.replace(/[^\d.]/g, '').split('.');
+  return rest.length === 0 ? whole! : `${whole}.${rest.join('').slice(0, 2)}`;
 }

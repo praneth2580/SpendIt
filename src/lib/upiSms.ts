@@ -1,4 +1,4 @@
-import { UpiSms, type UpiSmsMessage } from '../plugins/upi-sms';
+import { UpiSms, type CardDueMessage, type UpiSmsMessage } from '../plugins/upi-sms';
 import { isAndroid } from './capacitor';
 
 export async function getUpiSmsPermissionStatus() {
@@ -13,7 +13,7 @@ export async function requestUpiSmsPermission() {
   return status.sms;
 }
 
-export async function getQueuedUpiSms(): Promise<UpiSmsMessage[]> {
+export async function getQueuedUpiSms(): Promise<(UpiSmsMessage | CardDueMessage)[]> {
   if (!isAndroid) return [];
   const { messages } = await UpiSms.getPending();
   return messages ?? [];

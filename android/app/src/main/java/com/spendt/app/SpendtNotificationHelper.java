@@ -82,18 +82,36 @@ public final class SpendtNotificationHelper {
     }
 
     /** Opens the transaction, so its name and category can be corrected. */
-    static void showPaymentAdded(Context context, String transactionId, PaymentSms payment) {
-        ensureChannels(context);
-        DecimalFormat format = new DecimalFormat(payment.amount % 1 == 0 ? "#,##0" : "#,##0.00",
+    private static String rupees(double amount) {
+        DecimalFormat format = new DecimalFormat(amount % 1 == 0 ? "#,##0" : "#,##0.00",
             DecimalFormatSymbols.getInstance(Locale.ENGLISH));
         // Messages are only read when the amount is in rupees.
-        String title = "\u20B9" + format.format(payment.amount);
-        if (payment.name.isEmpty()) title += payment.income ? " received" : " spent";
-        else title += (payment.income ? " received from " : " paid to ") + payment.name;
-        String text = payment.name.isEmpty()
+        return "\u20B9" + format.format(amount);
+    }
+
+    /** @param name what the person calls whoever the message names */
+    static void showPaymentAdded(Context context, String transactionId, PaymentSms payment, String name) {
+        String title = rupees(payment.amount);
+        if (name.isEmpty()) title += payment.income ? " received" : " spent";
+        else title += (payment.income ? " received from " : " paid to ") + name;
+        String text = name.isEmpty()
             ? "Added to SpendIt. Tap to name it."
             : "Added to SpendIt. Tap to change the details.";
 
+        showUpi(context, transactionId, title, text, "/transactions/" + transactionId);
+    }
+
+    /** Replaces the notification of the first message, which looked like a payment. */
+    static void showMoneyMoved(Context context, String transactionId, String kind, double amount) {
+        String title = rupees(amount) + (
+            PaymentSms.CARD_BILL.equals(kind) ? " card bill paid"
+                : PaymentSms.ATM.equals(kind) ? " taken out in cash"
+                : " moved between your accounts");
+        showUpi(context, transactionId, title, "Not counted as spending.", "/transactions");
+    }
+
+    private static void showUpi(Context context, String transactionId, String title, String text, String path) {
+        ensureChannels(context);
         int id = NOTIF_UPI_BASE + (transactionId.hashCode() & 0xffff);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_UPI)
             .setSmallIcon(R.drawable.ic_notification)
@@ -102,7 +120,7 @@ public final class SpendtNotificationHelper {
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(WidgetLinks.open(context, "/transactions/" + transactionId));
+            .setContentIntent(WidgetLinks.open(context, path));
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(id, builder.build());
     }

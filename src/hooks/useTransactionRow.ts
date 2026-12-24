@@ -20,6 +20,7 @@ export function useTransactionRow() {
     fromAccount: accountMap.get(tx.fromAccountId ?? ''),
     toAccount: accountMap.get(tx.toAccountId ?? ''),
     person: personMap.get(tx.personId ?? ''),
+    payer: personMap.get(tx.paidById ?? ''),
     refundedAmount: refunded.get(tx.id),
     to: `/transactions/${tx.id}`,
   });

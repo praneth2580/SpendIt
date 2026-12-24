@@ -141,6 +141,9 @@ export default function CsvToolsSettings() {
       const accountByName = new Map(stateNow.accounts.map((a) => [a.name.trim().toLowerCase(), a.id]));
       const categoryByName = new Map(stateNow.categories.map((c) => [c.name.trim().toLowerCase(), c.id]));
 
+      const personIdOf = (name?: string) =>
+        name ? findPersonByName(stateNow.people, name)?.id : undefined;
+
       const transactionsToImport = preview.toCreate
         .map((t) => {
           const accountId =
@@ -163,9 +166,10 @@ export default function CsvToolsSettings() {
               : undefined;
 
           if (t.type === 'transfer') {
-            if (!fromAccountId || !toAccountId || fromAccountId === toAccountId) return null;
+            if (fromAccountId && fromAccountId === toAccountId) return null;
           } else {
-            if (!accountId || (t.type === 'expense' && !categoryId)) return null;
+            const needsAccount = !t.paidByName && !t.offsetId;
+            if ((needsAccount && !accountId) || (t.type === 'expense' && !categoryId)) return null;
           }
 
           return {
@@ -181,9 +185,18 @@ export default function CsvToolsSettings() {
             fromAccountId,
             toAccountId,
             recurringRuleId: t.recurringRuleId,
-            personId: t.personName
-              ? findPersonByName(stateNow.people, t.personName)?.id
-              : undefined,
+            personId: personIdOf(t.personName),
+            paidById: personIdOf(t.paidByName),
+            shares: t.shares?.flatMap(({ name, amount }) => {
+              const personId = personIdOf(name);
+              return personId ? [{ personId, amount }] : [];
+            }),
+            splits: t.splits?.flatMap(({ name, amount }) => {
+              const splitId = categoryByName.get(name.trim().toLowerCase());
+              return splitId ? [{ categoryId: splitId, amount }] : [];
+            }),
+            settlesDebt: t.settlesDebt,
+            offsetId: t.offsetId,
             refundLinks: t.refundLinks,
             refundKind: t.refundKind,
             paymentMethod: t.paymentMethod,

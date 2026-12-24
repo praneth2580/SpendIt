@@ -1,4 +1,4 @@
-import { parseCsv, parseRefundLinks, type CsvRow } from '../csv';
+import { parseCsv, parseNamedAmounts, parseRefundLinks, type CsvRow } from '../csv';
 import { parsePaymentMethod, parseRefundKind } from '../payment';
 import type { TransactionType } from '../../store/types';
 import {
@@ -71,8 +71,11 @@ export const spendtAdapter: ImportAdapter = {
       const id = rowGet(row, 'id') || crypto.randomUUID();
       const recurringRuleId = rowGet(row, 'recurringruleid') || undefined;
 
+      const offsetId = rowGet(row, 'offsetid') || undefined;
+      const paidByName = type === 'expense' ? rowGet(row, 'paidby') || undefined : undefined;
+
       if (type === 'transfer') {
-        if (!fromAccountName || !toAccountName || fromAccountName.toLowerCase() === toAccountName.toLowerCase()) {
+        if (fromAccountName && fromAccountName.toLowerCase() === toAccountName?.toLowerCase()) {
           skippedInvalid += 1;
           continue;
         }
@@ -87,11 +90,14 @@ export const spendtAdapter: ImportAdapter = {
           fromAccountName,
           toAccountName,
           recurringRuleId,
+          personName: rowGet(row, 'person') || undefined,
+          settlesDebt: rowGet(row, 'settlesdebt') === 'yes' || undefined,
+          offsetId,
         });
         continue;
       }
 
-      if (!accountName) {
+      if (!accountName && !paidByName && !offsetId) {
         skippedInvalid += 1;
         continue;
       }
@@ -115,6 +121,10 @@ export const spendtAdapter: ImportAdapter = {
         refundLinks: type === 'income' ? parseRefundLinks(rowGet(row, 'refundof')) : undefined,
         refundKind: type === 'income' ? parseRefundKind(rowGet(row, 'refundkind')) : undefined,
         paymentMethod: parsePaymentMethod(rowGet(row, 'paymentmethod')),
+        splits: type === 'expense' ? parseNamedAmounts(rowGet(row, 'splits')) : undefined,
+        shares: type === 'expense' ? parseNamedAmounts(rowGet(row, 'shares')) : undefined,
+        paidByName,
+        offsetId,
       });
     }
 

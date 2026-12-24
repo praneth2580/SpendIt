@@ -29,6 +29,7 @@ export async function syncNativeBackgroundSchedule(
 /** Android reads messages while the app is closed, so it needs its own copy of the setting. */
 export async function syncNativeSmsSettings(
   settings: Pick<AppSettings, 'smsAutoImport' | 'smsImportMode'>,
+  learnedNames: Record<string, string>,
 ): Promise<void> {
   if (!isAndroid) return;
   try {
@@ -36,6 +37,7 @@ export async function syncNativeSmsSettings(
     await SpendtBackground.syncSmsSettings({
       smsAutoImport: settings.smsAutoImport,
       smsImportMode: settings.smsImportMode,
+      namesJson: JSON.stringify(learnedNames),
     });
   } catch (error) {
     console.warn('[spendt-background] sms settings sync failed', error);

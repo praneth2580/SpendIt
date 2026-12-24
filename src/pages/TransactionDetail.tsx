@@ -24,6 +24,10 @@ import RefundLinksEditor from '../components/RefundLinksEditor';
 import { personRoleLabel } from '../lib/people';
 import PageHeader from '../components/PageHeader';
 import ExpenseRefunds from '../components/ExpenseRefunds';
+import ShareEditor from '../components/ShareEditor';
+import SplitEditor from '../components/SplitEditor';
+import { resolveShares, toShareDraft, type ShareDraft } from '../lib/debts';
+import { resolveSplits, toSplitDrafts, type SplitDraft } from '../lib/splits';
 import type { PaymentMethod, RefundKind } from '../store/types';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 
@@ -36,7 +40,7 @@ export default function TransactionDetail() {
 function TransactionEditor({ id }: { id: string | undefined }) {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { transactions, categories, accounts, settings } = useAppSelector(
+  const { transactions, categories, accounts, people, settings } = useAppSelector(
     (state) => state.app,
   );
 
@@ -58,6 +62,9 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const [payment, setPayment] = useState<{ method: PaymentMethod | undefined } | null>(null);
   const [refundKind, setRefundKind] = useState<RefundKind | null>(null);
   const [refundDrafts, setRefundDrafts] = useState<RefundLinkDraft[] | null>(null);
+  const [splitDrafts, setSplitDrafts] = useState<SplitDraft[] | null>(null);
+  const [shareDraft, setShareDraft] = useState<ShareDraft | null>(null);
+  const [paidItMyself, setPaidItMyself] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -73,11 +80,16 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const resolvedAccountId =
     accountId ?? transaction?.accountId ?? accounts[0]?.id ?? '';
   const resolvedFromAccountId =
-    fromAccountId ?? transaction?.fromAccountId ?? accounts[0]?.id ?? '';
+    fromAccountId ??
+    transaction?.fromAccountId ??
+    // A saved transfer without this account keeps it that way.
+    (transaction?.type === 'transfer' ? '' : (transaction?.accountId ?? accounts[0]?.id ?? ''));
   const resolvedToAccountId =
     toAccountId ??
     transaction?.toAccountId ??
-    (accounts.length > 1 ? accounts[1]!.id : accounts[0]?.id ?? '');
+    (transaction?.type === 'transfer'
+      ? ''
+      : (accounts.find((a) => a.id !== resolvedFromAccountId)?.id ?? ''));
   const resolvedCreatedAt =
     createdAtLocal ??
     (transaction ? toDatetimeLocalValue(transaction.createdAt) : '');
@@ -107,6 +119,24 @@ function TransactionEditor({ id }: { id: string | undefined }) {
     : 0;
   const refundConflict =
     refundedOnThis > 0 && (resolvedType !== 'expense' || resolvedNumericAmount < refundedOnThis);
+  const payer =
+    resolvedType === 'expense' && !paidItMyself
+      ? people.find((p) => p.id === transaction?.paidById)
+      : undefined;
+  const settledWith = transaction?.settlesDebt
+    ? people.find((p) => p.id === transaction.personId)
+    : undefined;
+  const resolvedShareDraft = shareDraft ?? toShareDraft(transaction?.shares);
+  const share = resolveShares(resolvedShareDraft, resolvedNumericAmount);
+  const resolvedSplitDrafts = splitDrafts ?? toSplitDrafts(transaction?.splits);
+  const split = resolveSplits(resolvedSplitDrafts, resolvedNumericAmount, resolvedCategoryId);
+  const partsAreValid =
+    resolvedType !== 'expense' || (!split.error && (Boolean(payer) || !share.error));
+  const accountsAreValid =
+    resolvedType === 'transfer'
+      ? !resolvedFromAccountId || resolvedFromAccountId !== resolvedToAccountId
+      : Boolean(selectedAccount || payer) &&
+        (resolvedType !== 'expense' || Boolean(selectedCategory));
   const refundIsValid = !refundConflict && (resolvedType !== 'income' || refund.valid);
 
   if (!transaction) {
@@ -135,13 +165,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!amountIsValid || !refundIsValid) return;
-    if (resolvedType === 'transfer') {
-      if (!selectedFromAccount || !selectedToAccount) return;
-      if (selectedFromAccount.id === selectedToAccount.id) return;
-    } else {
-      if (!selectedAccount || (resolvedType === 'expense' && !selectedCategory)) return;
-    }
+    if (!amountIsValid || !refundIsValid || !partsAreValid || !accountsAreValid) return;
 
     setSaving(true);
     try {
@@ -161,7 +185,9 @@ function TransactionEditor({ id }: { id: string | undefined }) {
               : Math.abs(resolvedNumericAmount),
           icon:
             resolvedType === 'transfer'
-              ? 'swap_horiz'
+              ? transaction.settlesDebt
+                ? transaction.icon
+                : 'swap_horiz'
               : resolvedType === 'income'
                 ? 'arrow_downward'
                 : (selectedCategory?.icon ?? transaction.icon),
@@ -172,11 +198,20 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 ? 'secondary'
                 : 'white',
           categoryId: resolvedType === 'expense' ? selectedCategory?.id : undefined,
-          accountId: resolvedType === 'transfer' ? undefined : selectedAccount?.id,
+          accountId: resolvedType === 'transfer' || payer ? undefined : selectedAccount?.id,
           fromAccountId: resolvedType === 'transfer' ? selectedFromAccount?.id : undefined,
           toAccountId: resolvedType === 'transfer' ? selectedToAccount?.id : undefined,
           type: resolvedType,
-          personId: resolvedType === 'transfer' ? undefined : resolvedPersonId,
+          personId:
+            resolvedType === 'transfer' && !transaction.settlesDebt ? undefined : resolvedPersonId,
+          settlesDebt: resolvedType === 'transfer' ? transaction.settlesDebt : undefined,
+          paidById: payer?.id,
+          splits:
+            resolvedType === 'expense' && split.splits.length > 0 ? split.splits : undefined,
+          shares:
+            resolvedType === 'expense' && !payer && share.shares.length > 0
+              ? share.shares
+              : undefined,
           paymentMethod: resolvedType === 'transfer' ? undefined : resolvedPaymentMethod,
           refundKind:
             resolvedType === 'income' && refund.rows.length > 0 ? resolvedRefundKind : undefined,
@@ -228,238 +263,300 @@ function TransactionEditor({ id }: { id: string | undefined }) {
 
         {transaction.type === 'expense' ? <ExpenseRefunds expense={transaction} /> : null}
 
-        <form onSubmit={handleSave} className="flex flex-col gap-5">
-          <div className="flex p-1 rounded-xl bg-surface">
-            {(['expense', 'income', 'transfer'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setType(value)}
-                className={clsx(
-                  'flex-1 h-10 rounded-lg text-[15px] font-semibold capitalize transition-colors',
-                  resolvedType === value
-                    ? 'bg-brand-muted text-brand'
-                    : 'text-muted',
-                )}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
-
-          <div>
-            <p id="tx-amount-label" className="section-label mb-2">
-              Amount
+        {transaction.offsetId ? (
+          <Card>
+            <p className="text-fg text-[16px]">
+              {formatCurrency(Math.abs(transaction.amount), currency)} that you owed each other was
+              set off. No money moved, so there is nothing to edit.
             </p>
-            <button
-              type="button"
-              id="tx-amount"
-              aria-labelledby="tx-amount-label tx-amount"
-              onClick={() => setShowCalculator(true)}
-              className="w-full flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-left"
-            >
-              <span className="text-muted text-[15px]">{currencySymbol}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-fg text-[1.75rem] leading-tight font-semibold tabular-nums">
-                  {amountResult.ok ? formatAmountValue(amountResult.value) : '—'}
-                </span>
-                {isCalculation(resolvedAmount) ? (
-                  <span className="block text-muted text-[14px] tabular-nums truncate">
-                    {formatExpression(resolvedAmount)}
-                  </span>
-                ) : null}
-              </span>
-              <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-muted">calculate</span>
-            </button>
-          </div>
-
-          <div>
-            <label className="section-label mb-2 block" htmlFor="tx-merchant">
-              Description
-            </label>
-            <input
-              id="tx-merchant"
-              type="text"
-              value={resolvedMerchant}
-              onChange={(event) => setMerchant(event.target.value)}
-              className="input-field !bg-surface"
-              placeholder="Where or what?"
-            />
-          </div>
-
-          <div>
-            <label className="section-label mb-2 block" htmlFor="tx-date">
-              When
-            </label>
-            <input
-              id="tx-date"
-              type="datetime-local"
-              value={resolvedCreatedAt}
-              onChange={(event) => setCreatedAtLocal(event.target.value)}
-              className="input-field !bg-surface"
-            />
-          </div>
-
-          <div>
-            <p className="section-label mb-2">Account</p>
-            {resolvedType === 'transfer' ? (
-              <div className="flex flex-col gap-4">
-                <div>
-                  <p className="section-label mb-2">From account</p>
-                  {accounts.length === 0 ? (
-                    <p className="text-muted text-[14px]">
-                      Add an account in{' '}
-                      <Link to="/settings" className="text-brand">
-                        Settings
-                      </Link>
-                      .
-                    </p>
-                  ) : (
-                    <PickerRail>
-                      {accounts.map((account) => (
-                        <PickerTile
-                          key={account.id}
-                          active={account.id === resolvedFromAccountId}
-                          onClick={() => setFromAccountId(account.id)}
-                          icon={account.icon}
-                          label={account.name}
-                        />
-                      ))}
-                    </PickerRail>
+            <p className="text-muted text-[14px] mt-2">
+              Delete it to bring both amounts back.
+            </p>
+          </Card>
+        ) : (
+          <form onSubmit={handleSave} className="flex flex-col gap-5">
+            <div className="flex p-1 rounded-xl bg-surface">
+              {(['expense', 'income', 'transfer'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setType(value)}
+                  className={clsx(
+                    'flex-1 h-10 rounded-lg text-[15px] font-semibold capitalize transition-colors',
+                    resolvedType === value
+                      ? 'bg-brand-muted text-brand'
+                      : 'text-muted',
                   )}
-                </div>
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
 
-                <div>
-                  <p className="section-label mb-2">To account</p>
-                  {accounts.length === 0 ? (
-                    <p className="text-muted text-[14px]">
-                      Add an account in{' '}
-                      <Link to="/settings" className="text-brand">
-                        Settings
-                      </Link>
-                      .
-                    </p>
-                  ) : (
-                    <PickerRail>
-                      {accounts.map((account) => (
-                        <PickerTile
-                          key={account.id}
-                          active={account.id === resolvedToAccountId}
-                          onClick={() => setToAccountId(account.id)}
-                          icon={account.icon}
-                          label={account.name}
-                        />
-                      ))}
-                    </PickerRail>
-                  )}
-                  {selectedFromAccount && selectedToAccount && selectedFromAccount.id === selectedToAccount.id ? (
-                    <p className="text-danger text-[13px] mt-2">
-                      From and To accounts must be different.
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            ) : accounts.length === 0 ? (
-              <p className="text-muted text-[14px]">
-                Add an account in{' '}
-                <Link to="/settings" className="text-brand">
-                  Settings
-                </Link>
-                .
-              </p>
-            ) : (
-              <PickerRail>
-                {accounts.map((account) => (
-                  <PickerTile
-                    key={account.id}
-                    active={account.id === resolvedAccountId}
-                    onClick={() => setAccountId(account.id)}
-                    icon={account.icon}
-                    label={account.name}
-                  />
-                ))}
-              </PickerRail>
-            )}
-          </div>
-
-          {resolvedType === 'expense' ? (
             <div>
-              <p className="section-label mb-2">Category</p>
-              {categories.length === 0 ? (
+              <p id="tx-amount-label" className="section-label mb-2">
+                {payer ? 'Your part' : 'Amount'}
+              </p>
+              <button
+                type="button"
+                id="tx-amount"
+                aria-labelledby="tx-amount-label tx-amount"
+                onClick={() => setShowCalculator(true)}
+                className="w-full flex items-center gap-2 rounded-xl bg-surface px-4 py-3 text-left"
+              >
+                <span className="text-muted text-[15px]">{currencySymbol}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-fg text-[1.75rem] leading-tight font-semibold tabular-nums">
+                    {amountResult.ok ? formatAmountValue(amountResult.value) : '—'}
+                  </span>
+                  {isCalculation(resolvedAmount) ? (
+                    <span className="block text-muted text-[14px] tabular-nums truncate">
+                      {formatExpression(resolvedAmount)}
+                    </span>
+                  ) : null}
+                </span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-muted">calculate</span>
+              </button>
+            </div>
+
+            <div>
+              <label className="section-label mb-2 block" htmlFor="tx-merchant">
+                Description
+              </label>
+              <input
+                id="tx-merchant"
+                type="text"
+                value={resolvedMerchant}
+                onChange={(event) => setMerchant(event.target.value)}
+                className="input-field !bg-surface"
+                placeholder="Where or what?"
+              />
+            </div>
+
+            <div>
+              <label className="section-label mb-2 block" htmlFor="tx-date">
+                When
+              </label>
+              <input
+                id="tx-date"
+                type="datetime-local"
+                value={resolvedCreatedAt}
+                onChange={(event) => setCreatedAtLocal(event.target.value)}
+                className="input-field !bg-surface"
+              />
+            </div>
+
+            {payer ? (
+              <Card>
+                <p className="text-fg text-[16px]">
+                  {payer.name} paid this, so it didn’t come out of your accounts.
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="mt-3"
+                  onClick={() => setPaidItMyself(true)}
+                >
+                  I paid it myself
+                </Button>
+              </Card>
+            ) : null}
+            {settledWith && resolvedType === 'transfer' ? (
+              <p className="text-muted text-[15px]">
+                You paid {settledWith.name} back. This isn’t counted as spending again.
+              </p>
+            ) : null}
+
+            <div hidden={Boolean(payer)}>
+              <p className="section-label mb-2">Account</p>
+              {resolvedType === 'transfer' ? (
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <p className="section-label mb-2">From account</p>
+                    {accounts.length === 0 ? (
+                      <p className="text-muted text-[14px]">
+                        Add an account in{' '}
+                        <Link to="/settings" className="text-brand">
+                          Settings
+                        </Link>
+                        .
+                      </p>
+                    ) : (
+                      <PickerRail>
+                        {accounts.map((account) => (
+                          <PickerTile
+                            key={account.id}
+                            active={account.id === resolvedFromAccountId}
+                            onClick={() => setFromAccountId(account.id)}
+                            icon={account.icon}
+                            label={account.name}
+                          />
+                        ))}
+                        <PickerTile
+                          active={!resolvedFromAccountId}
+                          onClick={() => setFromAccountId('')}
+                          icon="block"
+                          label="Not in SpendIt"
+                          aria-label="From an account that isn’t in SpendIt"
+                        />
+                      </PickerRail>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="section-label mb-2">To account</p>
+                    {accounts.length === 0 ? (
+                      <p className="text-muted text-[14px]">
+                        Add an account in{' '}
+                        <Link to="/settings" className="text-brand">
+                          Settings
+                        </Link>
+                        .
+                      </p>
+                    ) : (
+                      <PickerRail>
+                        {accounts.map((account) => (
+                          <PickerTile
+                            key={account.id}
+                            active={account.id === resolvedToAccountId}
+                            onClick={() => setToAccountId(account.id)}
+                            icon={account.icon}
+                            label={account.name}
+                          />
+                        ))}
+                        <PickerTile
+                          active={!resolvedToAccountId}
+                          onClick={() => setToAccountId('')}
+                          icon="block"
+                          label="Not in SpendIt"
+                          aria-label="To an account that isn’t in SpendIt"
+                        />
+                      </PickerRail>
+                    )}
+                    {selectedFromAccount && selectedToAccount && selectedFromAccount.id === selectedToAccount.id ? (
+                      <p className="text-danger text-[13px] mt-2">
+                        From and To accounts must be different.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : accounts.length === 0 ? (
                 <p className="text-muted text-[14px]">
-                  Create a category when adding expenses from the home screen.
+                  Add an account in{' '}
+                  <Link to="/settings" className="text-brand">
+                    Settings
+                  </Link>
+                  .
                 </p>
               ) : (
                 <PickerRail>
-                  {categories.map((category) => {
-                    const active = category.id === resolvedCategoryId;
-                    return (
-                      <PickerTile
-                        key={category.id}
-                        active={active}
-                        onClick={() => setCategoryId(category.id)}
-                        icon={category.icon}
-                        label={category.name}
-                      />
-                    );
-                  })}
+                  {accounts.map((account) => (
+                    <PickerTile
+                      key={account.id}
+                      active={account.id === resolvedAccountId}
+                      onClick={() => setAccountId(account.id)}
+                      icon={account.icon}
+                      label={account.name}
+                    />
+                  ))}
                 </PickerRail>
               )}
             </div>
-          ) : null}
 
-          {resolvedType !== 'transfer' ? (
-            <>
-              <PersonPicker
-                label={personRoleLabel(resolvedType)}
-                value={resolvedPersonId}
-                onChange={(personId) => setPerson({ id: personId })}
-              />
-              <PaymentMethodPicker
-                label={paymentRoleLabel(resolvedType)}
-                value={resolvedPaymentMethod}
-                onChange={(method) => setPayment({ method })}
-              />
-            </>
-          ) : null}
-
-          {resolvedType === 'income' ? (
-            <RefundLinksEditor
-              drafts={resolvedRefundDrafts}
-              resolved={refund}
-              onChange={setRefundDrafts}
-              kind={resolvedRefundKind}
-              onKindChange={setRefundKind}
-              refundId={transaction.id}
-            />
-          ) : null}
-
-          <div className="sticky bottom-0 -mx-4 bg-app px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2 md:static md:mx-0 md:px-0">
-            {refundConflict ? (
-              <p className="text-danger text-[14px]">
-                {formatCurrency(refundedOnThis, currency)} is already paid back on this expense.
-                Keep it an expense of at least that amount, or unlink the money back first.
-              </p>
+            {resolvedType === 'expense' ? (
+              <div>
+                <p className="section-label mb-2">Category</p>
+                {categories.length === 0 ? (
+                  <p className="text-muted text-[14px]">
+                    Create a category when adding expenses from the home screen.
+                  </p>
+                ) : (
+                  <PickerRail>
+                    {categories.map((category) => {
+                      const active = category.id === resolvedCategoryId;
+                      return (
+                        <PickerTile
+                          key={category.id}
+                          active={active}
+                          onClick={() => setCategoryId(category.id)}
+                          icon={category.icon}
+                          label={category.name}
+                        />
+                      );
+                    })}
+                  </PickerRail>
+                )}
+              </div>
             ) : null}
-            <Button
-              type="submit"
-              fullWidth
-              disabled={
-                saving ||
-                deleting ||
-                !amountIsValid ||
-                !refundIsValid ||
-                (resolvedType === 'transfer'
-                  ? !selectedFromAccount ||
-                    !selectedToAccount ||
-                    selectedFromAccount.id === selectedToAccount.id
-                  : !selectedAccount || (resolvedType === 'expense' && !selectedCategory))
-              }
-            >
-              {saving ? 'Saving…' : 'Save changes'}
-            </Button>
-          </div>
-        </form>
+
+            {resolvedType === 'expense' && categories.length > 1 ? (
+              <SplitEditor
+                drafts={resolvedSplitDrafts}
+                onChange={setSplitDrafts}
+                mainCategoryId={resolvedCategoryId}
+                rest={split.rest}
+                error={split.error}
+              />
+            ) : null}
+            {resolvedType === 'expense' && !payer ? (
+              <ShareEditor
+                draft={resolvedShareDraft}
+                onChange={setShareDraft}
+                resolved={share}
+                canChangePayer={false}
+              />
+            ) : null}
+
+            {resolvedType !== 'transfer' ? (
+              <>
+                <PersonPicker
+                  label={personRoleLabel(resolvedType)}
+                  value={resolvedPersonId}
+                  onChange={(personId) => setPerson({ id: personId })}
+                />
+                <PaymentMethodPicker
+                  label={paymentRoleLabel(resolvedType)}
+                  value={resolvedPaymentMethod}
+                  onChange={(method) => setPayment({ method })}
+                />
+              </>
+            ) : null}
+
+            {resolvedType === 'income' ? (
+              <RefundLinksEditor
+                drafts={resolvedRefundDrafts}
+                resolved={refund}
+                onChange={setRefundDrafts}
+                kind={resolvedRefundKind}
+                onKindChange={setRefundKind}
+                refundId={transaction.id}
+              />
+            ) : null}
+
+            <div className="sticky bottom-0 -mx-4 bg-app px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2 md:static md:mx-0 md:px-0">
+              {refundConflict ? (
+                <p className="text-danger text-[14px]">
+                  {formatCurrency(refundedOnThis, currency)} is already paid back on this expense.
+                  Keep it an expense of at least that amount, or unlink the money back first.
+                </p>
+              ) : null}
+              <Button
+                type="submit"
+                fullWidth
+                disabled={
+                  saving ||
+                  deleting ||
+                  !amountIsValid ||
+                  !refundIsValid ||
+                  !partsAreValid ||
+                  !accountsAreValid
+                }
+              >
+                {saving ? 'Saving…' : 'Save changes'}
+              </Button>
+            </div>
+          </form>
+        )}
       </div>
 
       <BottomSheet

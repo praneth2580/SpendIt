@@ -21,6 +21,7 @@ import {
   DEFAULT_TRANSACTIONS,
 } from './seed';
 import type { PendingRecurringInstance } from '../store/types';
+import { setMonthStartDay } from './month';
 import { withRollover } from './rollover';
 
 const MAX_SMS_DEDUPE_KEYS = 500;
@@ -314,7 +315,11 @@ export async function loadPersistedData() {
     recurringAmountTolerancePercent:
       settings.recurringAmountTolerancePercent ??
       DEFAULT_SETTINGS.recurringAmountTolerancePercent,
+    monthStartDay: settings.monthStartDay,
+    cardBills: settings.cardBills,
+    hiddenSuggestions: settings.hiddenSuggestions,
   };
+  setMonthStartDay(normalizedSettings.monthStartDay);
 
   const budgets = await ensureBudgetsMigrated(db, normalizedSettings, categories);
 

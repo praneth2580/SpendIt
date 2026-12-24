@@ -1,11 +1,14 @@
 import { findOverallMonthlyBudget } from './aggregates';
 import { getUnpaidBills } from './bills';
 import { getCurrencySymbol } from './format';
+import { getMonthEnd, getMonthStart } from './month';
 import { getMonthPlan, type MonthPlanInput } from './monthPlan';
 
 /** What the Android home screen widget needs to work out today's amount by itself. */
 export type BudgetWidgetData = {
-  /** Month the numbers belong to, e.g. "2026-12" */
+  /** Day of the month on which a budget month starts */
+  startDay: number;
+  /** Month in which the budget month started, e.g. "2026-12" */
   month: string;
   /** 0 when there is no monthly budget */
   limit: number;
@@ -26,9 +29,11 @@ function monthKey(date: Date): string {
 export function getBudgetWidgetData(app: MonthPlanInput, now = new Date()): BudgetWidgetData {
   const { limit, spent, bills, carried } = getMonthPlan(app, now);
   const budget = findOverallMonthlyBudget(app.budgets);
-  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const start = getMonthStart(now);
+  const next = getMonthEnd(now);
   return {
-    month: monthKey(now),
+    startDay: start.getDate(),
+    month: monthKey(start),
     limit,
     spent,
     bills,

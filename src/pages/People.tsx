@@ -7,6 +7,7 @@ import PersonForm from '../components/PersonForm';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import { formatCurrency } from '../lib/format';
+import { getDebts } from '../lib/debts';
 import { getPersonTotals, personMatchesQuery } from '../lib/people';
 import { useAppSelector } from '../store/hooks';
 
@@ -18,6 +19,7 @@ export default function People() {
   const [query, setQuery] = useState('');
 
   const totals = useMemo(() => getPersonTotals(transactions), [transactions]);
+  const debts = useMemo(() => getDebts(transactions), [transactions]);
   const visible = query.trim() ? people.filter((p) => personMatchesQuery(p, query)) : people;
   const money = (amount: number) =>
     formatCurrency(amount, settings.currency, { maximumFractionDigits: 0 });
@@ -67,6 +69,7 @@ export default function People() {
           <ul className="p-2">
             {visible.map((person) => {
               const total = totals.get(person.id);
+              const balance = debts.get(person.id)?.balance ?? 0;
               return (
                 <li key={person.id}>
                   <Link
@@ -85,10 +88,15 @@ export default function People() {
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-[15px] font-medium tabular-nums">
-                      {total && total.received > 0 ? (
+                      {balance !== 0 ? (
+                        <span className={balance > 0 ? 'text-success' : 'text-fg'}>
+                          {balance > 0 ? 'Owes you' : 'You owe'} {money(Math.abs(balance))}
+                        </span>
+                      ) : null}
+                      {balance === 0 && total && total.received > 0 ? (
                         <span className="block text-success">Received {money(total.received)}</span>
                       ) : null}
-                      {total && total.paid > 0 ? (
+                      {balance === 0 && total && total.paid > 0 ? (
                         <span className="block text-fg">Paid {money(total.paid)}</span>
                       ) : null}
                     </span>

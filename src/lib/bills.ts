@@ -1,5 +1,6 @@
 import type { AppSettings, Budget, RecurringRule, Transaction } from '../store/types';
 import { transactionMatchesBudget } from './aggregates';
+import { getMonthEnd, getMonthStart } from './month';
 import {
   buildTransactionFromRule,
   computeNextRunAt,
@@ -19,8 +20,8 @@ export function getUnpaidBills(
   month: Date,
   budget?: Budget,
 ): number {
-  const start = new Date(month.getFullYear(), month.getMonth(), 1);
-  const end = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  const start = getMonthStart(month);
+  const end = getMonthEnd(month);
   let total = 0;
 
   for (const rule of rules) {

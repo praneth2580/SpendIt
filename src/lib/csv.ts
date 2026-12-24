@@ -119,6 +119,11 @@ export const TRANSACTIONS_CSV_HEADERS = [
   'refundOf',
   'refundKind',
   'paymentMethod',
+  'splits',
+  'shares',
+  'paidBy',
+  'settlesDebt',
+  'offsetId',
 ] as const;
 
 export type TransactionsCsvHeader = (typeof TRANSACTIONS_CSV_HEADERS)[number];
@@ -141,6 +146,12 @@ export type TransactionImportPreview = {
     refundLinks?: RefundLink[];
     refundKind?: RefundKind;
     paymentMethod?: PaymentMethod;
+    /** By name */
+    splits?: NamedAmount[];
+    shares?: NamedAmount[];
+    paidByName?: string;
+    settlesDebt?: boolean;
+    offsetId?: string;
   }>;
   skippedExisting: number;
   skippedInvalid: number;
@@ -148,6 +159,20 @@ export type TransactionImportPreview = {
   missingCategories: string[];
   missingPeople: string[];
 };
+
+export type NamedAmount = { name: string; amount: number };
+
+/** `Food:120;Household:80` */
+export function formatNamedAmounts(items: NamedAmount[]): string {
+  return items.map((i) => `${i.name.replaceAll(';', '%3B')}:${i.amount}`).join(';');
+}
+
+export function parseNamedAmounts(raw: string): NamedAmount[] | undefined {
+  return parseRefundLinks(raw)?.map((link) => ({
+    name: link.transactionId.replaceAll('%3B', ';'),
+    amount: link.amount,
+  }));
+}
 
 /** `id:amount;id:amount`. Ids may themselves contain colons. */
 export function formatRefundLinks(links?: RefundLink[]): string {
@@ -219,6 +244,15 @@ export function exportTransactionsCsv(
     refundof: formatRefundLinks(tx.refundLinks),
     refundkind: tx.refundLinks?.length ? (tx.refundKind ?? 'refund') : '',
     paymentmethod: tx.paymentMethod ?? '',
+    splits: formatNamedAmounts(
+      (tx.splits ?? []).map((s) => ({ name: categoryById.get(s.categoryId) ?? 'Other', amount: s.amount })),
+    ),
+    shares: formatNamedAmounts(
+      (tx.shares ?? []).map((s) => ({ name: personById.get(s.personId) ?? 'Someone', amount: s.amount })),
+    ),
+    paidby: tx.paidById ? (personById.get(tx.paidById) ?? '') : '',
+    settlesdebt: tx.settlesDebt ? 'yes' : '',
+    offsetid: tx.offsetId ?? '',
   }));
 
   return toCsv([...TRANSACTIONS_CSV_HEADERS], rows);
@@ -312,7 +346,8 @@ export function buildPreviewFromNormalized(args: {
     if (candidate.type === 'transfer') {
       const from = candidate.fromAccountName?.trim() ?? '';
       const to = candidate.toAccountName?.trim() ?? '';
-      if (!from || !to || from.toLowerCase() === to.toLowerCase()) {
+      // One side may be missing: cash, or a card or friend without an account here.
+      if (from && from.toLowerCase() === to.toLowerCase()) {
         skippedInvalid += 1;
         continue;
       }
@@ -320,11 +355,12 @@ export function buildPreviewFromNormalized(args: {
       rememberMissingAccount(to);
     } else {
       const accountName = candidate.accountName?.trim() ?? '';
-      if (!accountName) {
+      if (!accountName && !candidate.paidByName && !candidate.offsetId) {
         skippedInvalid += 1;
         continue;
       }
       rememberMissingAccount(accountName);
+      for (const split of candidate.splits ?? []) rememberMissingCategory(split.name);
       if (candidate.type === 'expense') {
         const categoryName = candidate.categoryName?.trim() ?? '';
         if (!categoryName) {
@@ -341,9 +377,15 @@ export function buildPreviewFromNormalized(args: {
       continue;
     }
 
-    const personName = candidate.personName?.trim();
-    if (personName && !findPersonByName(args.existingPeople ?? [], personName)) {
-      missingPeopleSet.set(personName.toLowerCase(), personName);
+    for (const name of [
+      candidate.personName,
+      candidate.paidByName,
+      ...(candidate.shares ?? []).map((share) => share.name),
+    ]) {
+      const personName = name?.trim();
+      if (personName && !findPersonByName(args.existingPeople ?? [], personName)) {
+        missingPeopleSet.set(personName.toLowerCase(), personName);
+      }
     }
 
     existingDedupe.add(dedupeKey);

@@ -1,26 +1,7 @@
 import type { Account, Budget, Category, Transaction } from '../store/types';
-import { getLinkedRefundTotal, getNetExpense, getRefundedByExpense } from './refunds';
-
-function isCurrentMonth(isoDate: string, referenceDate: Date): boolean {
-  const date = new Date(isoDate);
-  return (
-    date.getFullYear() === referenceDate.getFullYear() &&
-    date.getMonth() === referenceDate.getMonth()
-  );
-}
-
-function isPreviousMonth(isoDate: string, referenceDate: Date): boolean {
-  const date = new Date(isoDate);
-  const previousMonth = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth() - 1,
-    1,
-  );
-  return (
-    date.getFullYear() === previousMonth.getFullYear() &&
-    date.getMonth() === previousMonth.getMonth()
-  );
-}
+import { dayOfMonth, daysInMonth, getMonthEnd, getMonthStart, isSameMonth } from './month';
+import { getLinkedRefundTotal, getNetExpense, getRefundedByExpense, roundMoney } from './refunds';
+import { getCategoryParts, hasCategory } from './splits';
 
 /** Refunds reduce spending in the month of the original expense. */
 export function computeMonthlySpent(
@@ -32,7 +13,7 @@ export function computeMonthlySpent(
     .filter(
       (transaction) =>
         transaction.type === 'expense' &&
-        isCurrentMonth(transaction.createdAt, referenceDate),
+        isSameMonth(transaction.createdAt, referenceDate),
     )
     .reduce((sum, transaction) => sum + getNetExpense(transaction, refunded), 0);
 }
@@ -46,7 +27,7 @@ export function computeMonthlyIncome(
     .filter(
       (transaction) =>
         transaction.type === 'income' &&
-        isCurrentMonth(transaction.createdAt, referenceDate),
+        isSameMonth(transaction.createdAt, referenceDate),
     )
     .reduce(
       (sum, transaction) => sum + transaction.amount - getLinkedRefundTotal(transaction),
@@ -73,11 +54,7 @@ export function computeNetWorthChangePercent(
   startingNetWorth: number,
   referenceDate = new Date(),
 ): number {
-  const startOfMonth = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    1,
-  );
+  const startOfMonth = getMonthStart(referenceDate);
 
   const netWorthAtMonthStart =
     startingNetWorth +
@@ -110,7 +87,7 @@ export function computePreviousMonthSpent(
     .filter(
       (transaction) =>
         transaction.type === 'expense' &&
-        isPreviousMonth(transaction.createdAt, referenceDate),
+        isSameMonth(transaction.createdAt, getMonthStart(referenceDate, -1)),
     )
     .reduce((sum, transaction) => sum + getNetExpense(transaction, refunded), 0);
 }
@@ -125,19 +102,19 @@ export function syncCategorySpent(
 
   for (const transaction of transactions) {
     if (transaction.type !== 'expense') continue;
-    if (!transaction.categoryId || transaction.amount >= 0) continue;
-    if (!isCurrentMonth(transaction.createdAt, referenceDate)) continue;
+    if (!isSameMonth(transaction.createdAt, referenceDate)) continue;
 
-    spentByCategory.set(
-      transaction.categoryId,
-      (spentByCategory.get(transaction.categoryId) ?? 0) +
-        getNetExpense(transaction, refunded),
-    );
+    for (const part of getCategoryParts(transaction, getNetExpense(transaction, refunded))) {
+      spentByCategory.set(
+        part.categoryId,
+        (spentByCategory.get(part.categoryId) ?? 0) + part.amount,
+      );
+    }
   }
 
   return categories.map((category) => ({
     ...category,
-    spent: spentByCategory.get(category.id) ?? 0,
+    spent: roundMoney(spentByCategory.get(category.id) ?? 0),
   }));
 }
 
@@ -233,9 +210,7 @@ export function getBudgetWindow(
       return { start, end: addLocalDays(start, 14) };
     }
     case 'monthly': {
-      const start = new Date(ref.getFullYear(), ref.getMonth(), 1);
-      const end = new Date(ref.getFullYear(), ref.getMonth() + 1, 1);
-      return { start, end };
+      return { start: getMonthStart(ref), end: getMonthEnd(ref) };
     }
     case 'quarterly': {
       const quarter = Math.floor(ref.getMonth() / 3);
@@ -258,8 +233,8 @@ export function getBudgetWindow(
     }
     default:
       return {
-        start: new Date(ref.getFullYear(), ref.getMonth(), 1),
-        end: new Date(ref.getFullYear(), ref.getMonth() + 1, 1),
+        start: getMonthStart(ref),
+        end: getMonthEnd(ref),
       };
   }
 }
@@ -278,8 +253,7 @@ export function transactionMatchesBudget(transaction: Transaction, budget: Budge
   if (budget.categoryIds?.length) {
     if (
       transaction.type !== 'expense' ||
-      !transaction.categoryId ||
-      !budget.categoryIds.includes(transaction.categoryId)
+      !budget.categoryIds.some((id) => hasCategory(transaction, id))
     ) {
       return false;
     }
@@ -296,6 +270,21 @@ export function transactionMatchesBudget(transaction: Transaction, budget: Budge
   return true;
 }
 
+/** What an expense or transfer takes from a budget, after refunds. */
+function getBudgetedAmount(
+  transaction: Transaction,
+  budget: Budget,
+  refunded: Map<string, number>,
+): number {
+  if (!transactionMatchesBudget(transaction, budget)) return 0;
+  const net = getNetExpense(transaction, refunded);
+  const ids = budget.categoryIds;
+  if (!ids?.length) return net;
+  return getCategoryParts(transaction, net)
+    .filter((part) => ids.includes(part.categoryId))
+    .reduce((sum, part) => sum + part.amount, 0);
+}
+
 export function computeBudgetSpent(
   budget: Budget,
   transactions: Transaction[],
@@ -306,13 +295,13 @@ export function computeBudgetSpent(
   const startMs = start.getTime();
   const endMs = end.getTime();
 
-  return transactions
+  const spent = transactions
     .filter((transaction) => {
-      if (!transactionMatchesBudget(transaction, budget)) return false;
       const t = new Date(transaction.createdAt).getTime();
       return t >= startMs && t < endMs;
     })
-    .reduce((sum, transaction) => sum + getNetExpense(transaction, refunded), 0);
+    .reduce((sum, transaction) => sum + getBudgetedAmount(transaction, budget, refunded), 0);
+  return roundMoney(spent);
 }
 
 /** Unfiltered monthly budget used for legacy dashboard / settings sync. */
@@ -349,11 +338,7 @@ export function budgetPeriodLabel(budget: Budget): string {
   }
 }
 
-export function daysInMonth(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-}
-
-/** Spending per day of the month (index 0 = the 1st), after refunds. */
+/** Spending per day of the month (index 0 = its first day), after refunds. */
 export function getDailySpend(
   transactions: Transaction[],
   month: Date,
@@ -362,9 +347,11 @@ export function getDailySpend(
   const refunded = getRefundedByExpense(transactions);
   const days = new Array<number>(daysInMonth(month)).fill(0);
   for (const tx of transactions) {
-    if (budget ? !transactionMatchesBudget(tx, budget) : tx.type !== 'expense') continue;
-    if (!isCurrentMonth(tx.createdAt, month)) continue;
-    days[new Date(tx.createdAt).getDate() - 1]! += getNetExpense(tx, refunded);
+    if (!budget && tx.type !== 'expense') continue;
+    if (!isSameMonth(tx.createdAt, month)) continue;
+    days[dayOfMonth(new Date(tx.createdAt)) - 1]! += budget
+      ? getBudgetedAmount(tx, budget, refunded)
+      : getNetExpense(tx, refunded);
   }
   return days;
 }

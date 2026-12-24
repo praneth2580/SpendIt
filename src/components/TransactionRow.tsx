@@ -13,6 +13,8 @@ type TransactionRowProps = {
   fromAccount?: Account;
   toAccount?: Account;
   person?: Person;
+  /** Someone else who paid this expense */
+  payer?: Person;
   /** Expenses only: total refunded so far */
   refundedAmount?: number;
   /** Off where the list already groups by day */
@@ -28,6 +30,7 @@ export default function TransactionRow({
   fromAccount,
   toAccount,
   person,
+  payer,
   refundedAmount = 0,
   showDate = true,
   to,
@@ -48,10 +51,25 @@ export default function TransactionRow({
           ? 'Fully paid back'
           : `${formatCurrency(refundAmount, currency)} back`;
 
+  const categoryName =
+    category && transaction.splits?.length
+      ? `${category.name} + ${transaction.splits.length} more`
+      : category?.name;
   const details = [
     showDate ? formatTransactionDate(transaction.createdAt) : null,
-    person ? `${isIncome ? 'from' : 'to'} ${person.name}` : category?.name,
-    isTransfer ? `${fromAccount?.name ?? 'Unknown'} to ${toAccount?.name ?? 'Unknown'}` : account?.name,
+    person ? `${isIncome ? 'from' : 'to'} ${person.name}` : categoryName,
+    payer ? `paid by ${payer.name}` : null,
+    transaction.shares?.length ? `shared with ${transaction.shares.length}` : null,
+    transaction.offsetId ? 'no money moved' : null,
+    isTransfer
+      ? fromAccount && toAccount
+        ? `${fromAccount.name} to ${toAccount.name}`
+        : fromAccount
+          ? `from ${fromAccount.name}`
+          : toAccount
+            ? `to ${toAccount.name}`
+            : null
+      : account?.name,
     paymentMethodName(transaction.paymentMethod),
   ].filter((part, index, all) => part && all.indexOf(part) === index);
 

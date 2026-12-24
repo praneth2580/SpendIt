@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import BottomSheet from '../components/BottomSheet';
 import Button from '../components/ui/Button';
+import RecurringSuggestions from '../components/RecurringSuggestions';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import PickerTile, { PickerRail } from '../components/PickerTile';
@@ -151,6 +152,8 @@ export default function RecurringRulesSettings() {
           </Button>
         }
       />
+
+      <RecurringSuggestions />
 
       {recurringRules.length === 0 ? (
         <Card className="text-center" padding="lg">

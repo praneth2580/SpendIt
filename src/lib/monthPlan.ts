@@ -1,5 +1,6 @@
 import type { AppDataState } from '../store/types';
-import { daysInMonth, findOverallMonthlyBudget, getDailySpend, sumDays } from './aggregates';
+import { findOverallMonthlyBudget, getDailySpend, sumDays } from './aggregates';
+import { dayOfMonth, daysInMonth } from './month';
 import { getUnpaidBills } from './bills';
 import { getCarriedOver } from './rollover';
 
@@ -32,7 +33,7 @@ export function getMonthPlan(app: MonthPlanInput, now = new Date()): MonthPlan {
   const bills = getUnpaidBills(recurringRules, transactions, settings, now, budget);
   const left = limit - spent;
   const free = left - bills;
-  const daysLeft = daysInMonth(now) - now.getDate() + 1;
+  const daysLeft = daysInMonth(now) - dayOfMonth(now) + 1;
   return {
     limit,
     carried,

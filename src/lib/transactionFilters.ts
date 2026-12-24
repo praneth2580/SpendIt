@@ -1,6 +1,8 @@
 import type { PaymentMethod, Person, Transaction, TransactionType } from '../store/types';
 import { parsePaymentMethod } from './payment';
-import { personMatchesQuery } from './people';
+import { getMonthStart } from './month';
+import { involvesPerson, personMatchesQuery } from './people';
+import { hasCategory } from './splits';
 
 export type DatePreset = 'all' | 'today' | 'week' | 'month' | 'last30' | 'custom';
 
@@ -146,8 +148,7 @@ export function getPresetDateRange(preset: DatePreset, now = new Date()): { star
   }
 
   if (preset === 'month') {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    return { start, end: endOfToday };
+    return { start: getMonthStart(now), end: endOfToday };
   }
 
   if (preset === 'last30') {
@@ -250,9 +251,9 @@ export function applyTransactionFilters(
 
   return transactions.filter((tx) => {
     if (f.type && f.type !== 'all' && tx.type !== f.type) return false;
-    if (f.categoryId && tx.categoryId !== f.categoryId) return false;
+    if (f.categoryId && !hasCategory(tx, f.categoryId)) return false;
 
-    if (f.personId && tx.personId !== f.personId) return false;
+    if (f.personId && !involvesPerson(tx, f.personId)) return false;
     if (f.paymentMethod && tx.paymentMethod !== f.paymentMethod) return false;
 
     if (f.accountId) {
@@ -269,7 +270,7 @@ export function applyTransactionFilters(
 
     if (q) {
       const merchant = tx.merchant?.toLowerCase() ?? '';
-      const personMatches = tx.personId != null && matchingPeople.has(tx.personId);
+      const personMatches = [...matchingPeople].some((id) => involvesPerson(tx, id));
       if (!merchant.includes(q) && !personMatches) return false;
     }
 

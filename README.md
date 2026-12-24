@@ -13,6 +13,8 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Transactions** — searchable history of income, expenses, and transfers; filters by category, account, date, and type
 - **Transaction detail** — edit amount, merchant, date, category, and accounts after the fact
 - **People & refunds** — record who sent or received money; link a refund or a friend's repayment (full, partial, or split) to the original expenses so spending shows the final cost
+- **Share with people** — record what others owe you or what a friend paid for you, settle up, and send a ready-made WhatsApp reminder yourself
+- **Split categories** — put parts of one payment in other categories
 - **Payment method** — mark income and expenses as cash, UPI, bank transfer, card, cheque, or other, and filter by it
 - **Insights** — monthly income, net savings, spending vs. last month, top categories, budget usage
 - **Quick add** — fast expense/income/transfer entry; supports PWA shortcuts, share-target prefill, and deep links
@@ -21,7 +23,8 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 
 - **Multi-budget rules** — weekly, biweekly, monthly, quarterly, yearly, or custom-day limits; scope by category and account; optional rollover and transfer inclusion
 - **Categories & accounts** — icons, colors, per-category monthly budgets, and starting balances from Settings
-- **Recurring payments** — daily, weekly, or monthly rules that auto-generate transactions when due (on app open)
+- **Recurring payments** — daily, weekly, or monthly rules that auto-generate transactions when due (on app open); repeat payments and price changes are pointed out
+- **Month start day** — optionally run budgets, Home and Insights from payday to payday
 
 ### Import, export & backup
 
@@ -32,7 +35,7 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 
 - **Themes** — dark, light, or system preference
 - **PWA** — installable, offline-capable, auto-updating service worker
-- **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply)
+- **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply); remembers your corrections, keeps card bills, ATM cash and own transfers out of spending, and shows card due dates
 - **Automation** — deep links for Quick Add (e.g. MacroDroid / Tasker); query params for amount, merchant, category, account, and type
 
 ## Tech stack

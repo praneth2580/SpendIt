@@ -43,22 +43,40 @@ public class UpiSmsReceiver extends BroadcastReceiver {
         if (!SpendtPrefs.isSmsAutoImport(app)) return;
 
         String text = body.toString();
-        PaymentSms payment = PaymentSms.parse(sender, text);
-        if (payment == null) return;
-
+        long now = System.currentTimeMillis();
         UpiSmsPlugin plugin = UpiSmsPlugin.getInstance();
         boolean appOpen = plugin != null && plugin.isInForeground();
-        String id = UpiSmsQueue.add(app, payment, sender, text, System.currentTimeMillis(), appOpen);
-        if (id == null) return;
+
+        PaymentSms payment = PaymentSms.parse(sender, text);
+        if (payment == null) {
+            CardDue due = CardDue.parse(sender, text, Calendar.getInstance());
+            if (due == null) return;
+            UpiSmsQueue.addCardDue(app, due, sender, text, now);
+            if (appOpen) plugin.notifyQueued();
+            return;
+        }
+        UpiSmsQueue.Added added = UpiSmsQueue.add(app, payment, sender, text, now, appOpen);
+        if (added == null) return;
 
         if (appOpen) {
             plugin.notifyQueued();
+            return;
+        }
+        if (!PaymentSms.PAYMENT.equals(added.kind)) {
+            // The first of the two messages looked like spending.
+            if (added.pairSpent > 0) {
+                SpendtPrefs.removeSpent(app, added.pairSpent, added.pairTimestamp, Calendar.getInstance());
+                BudgetWidget.refreshAll(app);
+            }
+            String about = added.pairId != null ? added.pairId : added.id;
+            SpendtNotificationHelper.showMoneyMoved(app, about, added.kind, payment.amount);
             return;
         }
         if (!payment.income) {
             SpendtPrefs.addSpent(app, payment.amount, Calendar.getInstance());
             BudgetWidget.refreshAll(app);
         }
-        SpendtNotificationHelper.showPaymentAdded(app, id, payment);
+        String name = SpendtPrefs.getLearnedName(app, payment.name);
+        SpendtNotificationHelper.showPaymentAdded(app, added.id, payment, name);
     }
 }

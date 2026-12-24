@@ -16,7 +16,8 @@ import { formatCurrency, getCurrencySymbol } from '../lib/format';
 import { categoryStyles } from '../lib/styles';
 import { BUDGET_ICON_OPTIONS, COLOR_OPTIONS } from '../lib/seed';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { removeBudget, upsertBudget } from '../store/appSlice';
+import { LAST_START_DAY } from '../lib/month';
+import { removeBudget, updateSettings, upsertBudget } from '../store/appSlice';
 import { getBudgetLimit } from '../lib/rollover';
 import type { Budget, BudgetPeriod } from '../store/types';
 
@@ -335,6 +336,31 @@ export default function BudgetsSettings() {
           ) : null}
         </>
       )}
+
+      <Card>
+        <label className="flex items-center justify-between gap-4">
+          <span className="min-w-0">
+            <span className="block text-fg text-[16px] font-medium">Month starts on day</span>
+            <span className="block text-muted text-[14px]">
+              Pick your payday to budget from salary to salary. Used by monthly budgets, Home and
+              Insights.
+            </span>
+          </span>
+          <select
+            className="input-field !w-24 shrink-0"
+            value={settings.monthStartDay ?? 1}
+            onChange={(event) =>
+              void dispatch(updateSettings({ monthStartDay: Number(event.target.value) }))
+            }
+          >
+            {Array.from({ length: LAST_START_DAY }, (_, i) => i + 1).map((day) => (
+              <option key={day} value={day}>
+                {day}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Card>
 
       <BottomSheet
         open={sheetOpen}

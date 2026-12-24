@@ -10,6 +10,7 @@ import {
   sumDays,
   syncCategorySpent,
 } from '../lib/aggregates';
+import { dayOfMonth, getMonthEnd, getMonthLabel, getMonthStart } from '../lib/month';
 import { formatCurrency } from '../lib/format';
 import { useAppSelector } from '../store/hooks';
 
@@ -26,16 +27,16 @@ export default function StatsInsights() {
     formatCurrency(value, settings.currency, { maximumFractionDigits: 0 });
 
   const now = new Date();
-  const monthAt = (ago: number) => new Date(now.getFullYear(), now.getMonth() - ago, 1);
+  const monthAt = (ago: number) => getMonthStart(now, -ago);
   const month = monthAt(monthsAgo);
-  const name = (date: Date, style: 'long' | 'short' = 'long') =>
-    date.toLocaleDateString('en-US', { month: style });
+  const startsOnFirst = month.getDate() === 1;
+  const name = (date: Date) => getMonthLabel(date, 'name');
 
   // One spare month so the oldest bar still has something to compare with.
   const history = useMemo(() => {
     const base = new Date();
     return Array.from({ length: MONTHS_SHOWN + 1 }, (_, ago) =>
-      getDailySpend(transactions, new Date(base.getFullYear(), base.getMonth() - ago, 1)),
+      getDailySpend(transactions, getMonthStart(base, -ago)),
     );
   }, [transactions]);
   const totals = history.map((days) => sumDays(days));
@@ -46,7 +47,7 @@ export default function StatsInsights() {
   const saved = income - spent;
 
   // Compare a running month with the same days of the month before.
-  const through = monthsAgo === 0 ? now.getDate() : 31;
+  const through = monthsAgo === 0 ? dayOfMonth(now) : 31;
   const before = sumDays(history[monthsAgo + 1]!, through);
   const difference = sumDays(history[monthsAgo]!, through) - before;
   const comparison =
@@ -60,7 +61,9 @@ export default function StatsInsights() {
     .filter((c) => c.spent > 0)
     .sort((a, b) => b.spent - a.spent);
   const largest = byCategory[0]?.spent ?? 1;
-  const range = `preset=custom&start=${ymd(month)}&end=${ymd(new Date(month.getFullYear(), month.getMonth() + 1, 0))}`;
+  const lastDay = getMonthEnd(month);
+  lastDay.setDate(lastDay.getDate() - 1);
+  const range = `preset=custom&start=${ymd(month)}&end=${ymd(lastDay)}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,7 +72,7 @@ export default function StatsInsights() {
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
         <Card padding="none" className="p-5">
           <h2 className="text-muted text-[16px]">
-            Spent in {name(month)}
+            {startsOnFirst ? 'Spent in' : 'Spent,'} {name(month)}
             {month.getFullYear() !== now.getFullYear() ? ` ${month.getFullYear()}` : ''}
           </h2>
           <p className="text-[2.5rem] leading-tight font-semibold text-fg tabular-nums">
@@ -106,7 +109,7 @@ export default function StatsInsights() {
                       active ? 'text-fg font-semibold' : 'text-muted font-medium',
                     )}
                   >
-                    {name(date, 'short')}
+                    {getMonthLabel(date, 'short')}
                   </span>
                 </button>
               );
@@ -138,7 +141,7 @@ export default function StatsInsights() {
             {byCategory.length === 0 ? (
               <EmptyState
                 icon="bar_chart"
-                title={`No spending in ${name(month)}`}
+                title={startsOnFirst ? `No spending in ${name(month)}` : 'No spending in this month'}
                 description="Pick another month or add an expense."
               />
             ) : (

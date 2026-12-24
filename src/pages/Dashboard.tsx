@@ -7,13 +7,17 @@ import PageHeader from '../components/PageHeader';
 import SpendingPace from '../components/SpendingPace';
 import TransactionRow from '../components/TransactionRow';
 import Card from '../components/ui/Card';
+import { useRecurringSuggestions } from '../hooks/useRecurringSuggestions';
 import { useTransactionRow } from '../hooks/useTransactionRow';
 import { computeBudgetSpent, findOverallMonthlyBudget } from '../lib/aggregates';
 import { getMonthPlan } from '../lib/monthPlan';
 import { getBudgetLimit } from '../lib/rollover';
-import { formatCurrency, getCurrentMonthLabel } from '../lib/format';
+import { getMonthLabel } from '../lib/month';
+import { formatCurrency } from '../lib/format';
 import { daysBetween } from '../lib/recurring';
-import { useAppSelector } from '../store/hooks';
+import { getUnpaidCardBills } from '../lib/cardBills';
+import { updateSettings } from '../store/appSlice';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 
 const UPCOMING_DAYS = 30;
 
@@ -56,10 +60,20 @@ export default function Dashboard() {
       .slice(0, 3);
   }, [recurringRules]);
   const now = new Date();
+  const dispatch = useAppDispatch();
+  const cardBills = getUnpaidCardBills(settings.cardBills);
+  const { repeats, prices } = useRecurringSuggestions();
+  const noticed = repeats.length + prices.length;
+  const markPaid = (id: string) =>
+    void dispatch(
+      updateSettings({
+        cardBills: settings.cardBills?.map((b) => (b.id === id ? { ...b, paid: true } : b)),
+      }),
+    );
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={getCurrentMonthLabel()} />
+      <PageHeader title={getMonthLabel()} />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
         <div className="min-w-0 flex flex-col gap-6">
@@ -132,11 +146,32 @@ export default function Dashboard() {
         </div>
 
         <div className="min-w-0 flex flex-col gap-6">
-          {upcoming.length > 0 ? (
+          {upcoming.length + cardBills.length + noticed > 0 ? (
             <section>
               <SectionTitle title="Coming up" to="/settings/recurring" action="See all" />
               <Card>
                 <ul className="flex flex-col gap-3">
+                  {cardBills.map((bill) => (
+                    <li key={bill.id} className="flex items-center gap-3 text-[16px]">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-fg font-medium truncate">{bill.name} bill</span>
+                        <button
+                          type="button"
+                          onClick={() => markPaid(bill.id)}
+                          aria-label={`Mark ${bill.name} bill as paid`}
+                          className="-my-1 py-2 text-brand text-[15px] font-semibold"
+                        >
+                          Mark as paid
+                        </button>
+                      </span>
+                      <span className="text-muted text-[15px]">
+                        {dueLabel(`${bill.dueOn}T00:00:00`, now)}
+                      </span>
+                      <span className="w-20 text-right text-fg font-semibold tabular-nums">
+                        {money(bill.amount)}
+                      </span>
+                    </li>
+                  ))}
                   {upcoming.map((rule) => (
                     <li key={rule.id} className="flex items-center gap-3 text-[16px]">
                       <span className="min-w-0 flex-1 text-fg font-medium truncate">
@@ -150,6 +185,17 @@ export default function Dashboard() {
                     </li>
                   ))}
                 </ul>
+                {noticed > 0 ? (
+                  <Link
+                    to="/settings/recurring"
+                    className="mt-2 -mb-1 block py-2 text-brand text-[15px] font-semibold first:mt-0"
+                  >
+                    {prices.length > 0
+                      ? `${prices[0]!.rule.name} changed price`
+                      : `${repeats[0]!.last.merchant} looks recurring`}
+                    {noticed > 1 ? ` and ${noticed - 1} more` : ''}
+                  </Link>
+                ) : null}
               </Card>
             </section>
           ) : null}

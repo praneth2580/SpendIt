@@ -3,6 +3,9 @@ package com.spendt.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.Calendar;
+import java.util.Locale;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class SpendtPrefs {
 
@@ -13,6 +16,8 @@ public final class SpendtPrefs {
     private static final String KEY_SMS_MODE = "sms_import_mode";
     private static final String KEY_RECURRING_NOTIFIED_PREFIX = "recurring_notified_";
 
+    private static final String KEY_LEARNED_NAMES = "learned_names";
+    private static final String KEY_BUDGET_START_DAY = "budget_start_day";
     private static final String KEY_BUDGET_LIMIT = "budget_limit";
     private static final String KEY_BUDGET_SPENT = "budget_spent";
     private static final String KEY_BUDGET_MONTH = "budget_month";
@@ -51,6 +56,20 @@ public final class SpendtPrefs {
             .apply();
     }
 
+    static void saveLearnedNames(Context context, String namesJson) {
+        prefs(context).edit().putString(KEY_LEARNED_NAMES, namesJson).apply();
+    }
+
+    /** What the person renamed this payee to, or the same name. */
+    static String getLearnedName(Context context, String name) {
+        try {
+            return new JSONObject(prefs(context).getString(KEY_LEARNED_NAMES, "{}"))
+                .optString(name.trim().toLowerCase(Locale.ROOT), name);
+        } catch (JSONException e) {
+            return name;
+        }
+    }
+
     public static boolean isSmsAutoImport(Context context) {
         return prefs(context).getBoolean(KEY_SMS_AUTO, false);
     }
@@ -75,6 +94,7 @@ public final class SpendtPrefs {
 
     private static SharedPreferences.Editor write(SharedPreferences.Editor editor, BudgetSnapshot.Saved budget) {
         return editor
+            .putInt(KEY_BUDGET_START_DAY, budget.startDay)
             .putString(KEY_BUDGET_MONTH, budget.month)
             .putString(KEY_BUDGET_LIMIT, Double.toString(budget.limit))
             .putString(KEY_BUDGET_SPENT, Double.toString(budget.spent))
@@ -88,6 +108,7 @@ public final class SpendtPrefs {
     private static BudgetSnapshot.Saved readBudget(SharedPreferences prefs) {
         BudgetSnapshot.Saved budget = new BudgetSnapshot.Saved();
         String limit = prefs.getString(KEY_BUDGET_LIMIT, "0");
+        budget.startDay = prefs.getInt(KEY_BUDGET_START_DAY, 1);
         budget.month = prefs.getString(KEY_BUDGET_MONTH, "");
         budget.limit = Double.parseDouble(limit);
         budget.spent = Double.parseDouble(prefs.getString(KEY_BUDGET_SPENT, "0"));
@@ -114,11 +135,21 @@ public final class SpendtPrefs {
         SharedPreferences prefs = prefs(context);
         BudgetSnapshot.Saved budget = readBudget(prefs);
         BudgetSnapshot today = BudgetSnapshot.forDay(budget, now);
-        budget.month = BudgetSnapshot.monthOf(now);
+        budget.month = BudgetSnapshot.monthOf(now, budget.startDay);
         budget.limit = today.limit;
         budget.spent = today.spent + amount;
         budget.bills = today.bills;
         write(prefs.edit(), budget).apply();
+    }
+
+    /** Takes back a payment that turned out not to be spending. */
+    static void removeSpent(Context context, double amount, long paidAt, Calendar now) {
+        int startDay = readBudget(prefs(context)).startDay;
+        Calendar paid = Calendar.getInstance();
+        paid.setTimeInMillis(paidAt);
+        if (BudgetSnapshot.monthOf(paid, startDay).equals(BudgetSnapshot.monthOf(now, startDay))) {
+            addSpent(context, -amount, now);
+        }
     }
 
     public static String getBudgetSymbol(Context context) {

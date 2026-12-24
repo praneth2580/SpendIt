@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useAppSelector } from '../store/hooks';
 import { isAndroid } from '../lib/capacitor';
+import { getLearnedNames } from '../lib/learnedNames';
 import { importSms } from '../lib/smsImport';
 import { syncNativeSmsSettings } from '../lib/spendtBackgroundSync';
 import { onUpiSms } from '../lib/upiSms';
@@ -10,11 +11,13 @@ export function useUpiSmsListener() {
   const hydrated = useAppSelector((state) => state.app.hydrated);
   const smsAutoImport = useAppSelector((state) => state.app.settings.smsAutoImport);
   const smsImportMode = useAppSelector((state) => state.app.settings.smsImportMode);
+  const transactions = useAppSelector((state) => state.app.transactions);
+  const learnedNames = useMemo(() => getLearnedNames(transactions), [transactions]);
   const askingId = useAppSelector((state) => state.app.pendingUpiImport?.id);
 
   useEffect(() => {
-    if (hydrated) void syncNativeSmsSettings({ smsAutoImport, smsImportMode });
-  }, [hydrated, smsAutoImport, smsImportMode]);
+    if (hydrated) void syncNativeSmsSettings({ smsAutoImport, smsImportMode }, learnedNames);
+  }, [hydrated, smsAutoImport, smsImportMode, learnedNames]);
 
   useEffect(() => {
     // Also runs when a question was answered, to ask the next one.

@@ -8,6 +8,8 @@ export interface SpendtBackgroundPlugin {
   syncSmsSettings(options: {
     smsAutoImport: boolean;
     smsImportMode: string;
+    /** Learned names by the bank's name in lower case */
+    namesJson: string;
   }): Promise<void>;
   syncBudgetWidget(options: BudgetWidgetData): Promise<void>;
   openExactAlarmSettings(): Promise<void>;

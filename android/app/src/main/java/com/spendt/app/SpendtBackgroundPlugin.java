@@ -41,12 +41,14 @@ public class SpendtBackgroundPlugin extends Plugin {
         boolean autoImport = Boolean.TRUE.equals(call.getBoolean("smsAutoImport", false));
         String mode = call.getString("smsImportMode", "confirm");
         SpendtPrefs.saveSmsSettings(getContext(), autoImport, mode);
+        SpendtPrefs.saveLearnedNames(getContext(), call.getString("namesJson", "{}"));
         call.resolve();
     }
 
     @PluginMethod
     public void syncBudgetWidget(PluginCall call) {
         BudgetSnapshot.Saved budget = new BudgetSnapshot.Saved();
+        budget.startDay = call.getInt("startDay", 1);
         budget.month = call.getString("month", "");
         budget.limit = call.getData().optDouble("limit", 0);
         budget.spent = call.getData().optDouble("spent", 0);

@@ -13,8 +13,17 @@ final class PaymentSms {
     final String name;
     /** "upi", "card" or "bank" */
     final String method;
+    /** PAYMENT, or money that only moved to another place of yours and wasn't spent. */
+    final String kind;
 
-    private PaymentSms(double amount, boolean income, String name, String method) {
+    static final String PAYMENT = "payment";
+    static final String CARD_BILL = "card_bill";
+    static final String ATM = "atm";
+    /** Between your own accounts. One message can't tell; see PaymentMatch.pairWith. */
+    static final String TRANSFER = "transfer";
+
+    private PaymentSms(double amount, boolean income, String name, String method, String kind) {
+        this.kind = kind;
         this.amount = amount;
         this.income = income;
         this.name = name;
@@ -63,9 +72,39 @@ final class PaymentSms {
             + "|\\b(?:a/?c|acct|account)\\b"
     );
 
+    /** "to HDFC Credit Card", but not "to Zomato using HDFC Credit Card" */
+    private static final Pattern TO_CREDIT_CARD = re(
+        "\\b(?:to|towards|for)\\s+(?:(?!(?:on|using|via|from|at|by|with|purchase|txn|transaction)\\b)[\\w.&*'/-]+\\s+){0,5}?"
+            + "(?:credit card|cc payment|cc bill|card bill|sbi ?card)\\b"
+    );
+    private static final Pattern CREDIT_CARD = re("\\b(?:credit card|sbi ?card|card (?:ending|no|number|xx|x))");
+    private static final Pattern PAYMENT_WORD = re("\\b(?:payment|bill)\\b");
+    private static final Pattern MONEY_BACK = re("\\b(?:refund\\w*|revers\\w*|cashback|cash back|merchant)\\b");
+    private static final Pattern CASH = re("\\batm\\b|\\bcash\\s+(?:withdrawal|withdrawn|wdl)\\b");
+    private static final Pattern WITHDRAWN = re("\\bwithdraw\\w*|\\bwdl\\b");
+
+    private static String findKind(String text, boolean income) {
+        if (income) {
+            boolean bill = CREDIT_CARD.matcher(text).find()
+                && PAYMENT_WORD.matcher(text).find()
+                && !MONEY_BACK.matcher(text).find();
+            return bill ? CARD_BILL : PAYMENT;
+        }
+        if (TO_CREDIT_CARD.matcher(text).find()) return CARD_BILL;
+        return CASH.matcher(text).find() && WITHDRAWN.matcher(text).find() ? ATM : PAYMENT;
+    }
+
+    static boolean isMoneyBack(String text) {
+        return MONEY_BACK.matcher(text).find();
+    }
+
+    static boolean isFromPhoneNumber(String sender) {
+        return sender != null && PHONE_NUMBER.matcher(sender.replaceAll("[\\s-]", "")).find();
+    }
+
     /** Returns null for anything that isn't a completed payment. */
     static PaymentSms parse(String sender, String body) {
-        if (sender != null && PHONE_NUMBER.matcher(sender.replaceAll("[\\s-]", "")).find()) return null;
+        if (isFromPhoneNumber(sender)) return null;
         String text = body.replaceAll("\\s+", " ").trim();
         if (OTP.matcher(SAFETY_ADVICE.matcher(text).replaceAll("")).find()) return null;
         if (NOT_A_PAYMENT.matcher(text).find() || !ACCOUNT_OR_UPI.matcher(text).find()) return null;
@@ -81,7 +120,7 @@ final class PaymentSms {
         String method = re("\\b(?:upi|vpa)\\b|\\w@\\w").matcher(text).find()
             ? "upi"
             : re("\\b(?:card|atm)\\b").matcher(text).find() ? "card" : "bank";
-        return new PaymentSms(amount, income, findName(text, income), method);
+        return new PaymentSms(amount, income, findName(text, income), method, findKind(text, income));
     }
 
     private static double findAmount(String text) {
@@ -94,7 +133,7 @@ final class PaymentSms {
         return bare.find() ? toNumber(bare.group(1)) : 0;
     }
 
-    private static double toNumber(String digits) {
+    static double toNumber(String digits) {
         return Double.parseDouble(digits.replace(",", ""));
     }
 

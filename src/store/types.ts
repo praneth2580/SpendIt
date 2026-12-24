@@ -1,5 +1,22 @@
 export type TransactionType = 'expense' | 'income' | 'transfer';
 
+/** A saved person who sends or receives money. */
+export interface Person {
+  id: string;
+  name: string;
+  /** Nicknames, legal names or spellings, used in search */
+  aliases?: string[];
+}
+
+export type NewPerson = Omit<Person, 'id'>;
+
+/** Part of a refund (income) that pays back one earlier expense. */
+export interface RefundLink {
+  transactionId: string;
+  /** Positive; may be less than both the refund and the original */
+  amount: number;
+}
+
 export interface Transaction {
   id: string;
   merchant: string;
@@ -21,6 +38,10 @@ export interface Transaction {
   toAccountId?: string;
   /** Set when generated from a recurring rule */
   recurringRuleId?: string;
+  /** Who sent the money (income) or received it (expense). Not used for transfers. */
+  personId?: string;
+  /** Income only: earlier expenses this money refunds. Any unlinked part is normal income. */
+  refundLinks?: RefundLink[];
 }
 
 export interface Category {
@@ -209,6 +230,7 @@ export interface AppDataState {
   transactions: Transaction[];
   categories: Category[];
   accounts: Account[];
+  people: Person[];
   budgets: Budget[];
   pendingUpiImport: PendingUpiImport | null;
   /** Queue of due recurring items needing approval (FIFO) */

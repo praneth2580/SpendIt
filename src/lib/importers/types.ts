@@ -1,4 +1,4 @@
-import type { Transaction, TransactionType } from '../../store/types';
+import type { RefundLink, Transaction, TransactionType } from '../../store/types';
 
 export type ImportSourceId = 'auto' | 'spendt' | 'ivy' | 'cashew';
 
@@ -16,6 +16,8 @@ export type NormalizedImportTx = {
   fromAccountName?: string;
   toAccountName?: string;
   recurringRuleId?: string;
+  personName?: string;
+  refundLinks?: RefundLink[];
 };
 
 export type AdapterParseResult = {

@@ -5,12 +5,14 @@ import type {
   Budget,
   Category,
   ExtractionRule,
+  Person,
   RecurringRule,
   Transaction,
 } from '../store/types';
 import { DEFAULT_EXTRACTION_RULES } from './extractionRuleTemplates';
 import { processRecurringRules } from './recurring';
 import { buildBudgetsFromLegacy, sortBudgets } from './budgets';
+import { sortPeople } from './people';
 import {
   buildDefaultBudgets,
   DEFAULT_ACCOUNTS,
@@ -44,6 +46,10 @@ interface SpendtDB extends DBSchema {
     key: string;
     value: Budget;
   };
+  people: {
+    key: string;
+    value: Person;
+  };
   settings: {
     key: string;
     value: AppSettings & { key: 'app' };
@@ -59,7 +65,7 @@ interface SpendtDB extends DBSchema {
 }
 
 const DB_NAME = 'spendt';
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 
 let dbPromise: Promise<IDBPDatabase<SpendtDB>> | null = null;
 
@@ -95,6 +101,10 @@ function ensureAllStores(db: IDBPDatabase<SpendtDB>) {
 
   if (!db.objectStoreNames.contains('budgets')) {
     db.createObjectStore('budgets', { keyPath: 'id' });
+  }
+
+  if (!db.objectStoreNames.contains('people')) {
+    db.createObjectStore('people', { keyPath: 'id' });
   }
 }
 
@@ -240,12 +250,13 @@ export async function loadPersistedData() {
     // ignore — store may not exist on older DBs
   }
 
-  const [transactionsRaw, categoriesRaw, accounts, settingsRecord, recurringRules] = await Promise.all([
+  const [transactionsRaw, categoriesRaw, accounts, settingsRecord, recurringRules, people] = await Promise.all([
     db.getAllFromIndex('transactions', 'by-createdAt'),
     db.getAll('categories'),
     db.getAll('accounts'),
     db.get('settings', 'app'),
     db.getAll('recurringRules'),
+    db.getAll('people'),
   ]);
 
   const categories: Category[] = categoriesRaw.map((c) => ({
@@ -338,6 +349,7 @@ export async function loadPersistedData() {
     transactions: recurringResult.transactions,
     categories,
     accounts,
+    people: sortPeople(people),
     budgets,
     settings: normalizedSettings,
     processedSmsKeys,
@@ -373,6 +385,29 @@ export async function saveSmsDedupeKeys(keys: string[]) {
 export async function saveTransaction(transaction: Transaction) {
   const db = await getDb();
   await db.put('transactions', transaction);
+}
+
+export async function saveTransactions(transactions: Transaction[]) {
+  if (transactions.length === 0) return;
+  const db = await getDb();
+  const tx = db.transaction('transactions', 'readwrite');
+  await Promise.all([...transactions.map((t) => tx.store.put(t)), tx.done]);
+}
+
+export async function savePerson(person: Person) {
+  const db = await getDb();
+  await db.put('people', person);
+}
+
+/** Delete a person and save the transactions they were removed from, atomically. */
+export async function deleteStoredPerson(id: string, updatedTransactions: Transaction[]) {
+  const db = await getDb();
+  const tx = db.transaction(['people', 'transactions'], 'readwrite');
+  await Promise.all([
+    tx.objectStore('people').delete(id),
+    ...updatedTransactions.map((t) => tx.objectStore('transactions').put(t)),
+    tx.done,
+  ]);
 }
 
 export async function deleteStoredTransaction(id: string) {
@@ -438,13 +473,14 @@ export type SpendtBackupV1 = {
     extractionRules: ExtractionRule[];
     recurringRules: RecurringRule[];
     budgets?: Budget[];
+    people?: Person[];
     meta: Array<{ key: string; seeded?: boolean; keys?: string[] }>;
   };
 };
 
 export async function exportFullDatabase(): Promise<SpendtBackupV1> {
   const db = await getDb();
-  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, meta] =
+  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, people, meta] =
     await Promise.all([
       db.get('settings', 'app'),
       db.getAll('accounts'),
@@ -465,6 +501,7 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
           return [];
         }
       })(),
+      db.getAll('people'),
       db.getAll('meta'),
     ]);
 
@@ -480,6 +517,7 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       extractionRules,
       recurringRules,
       budgets,
+      people,
       meta,
     },
   };
@@ -497,7 +535,8 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
     | 'extractionRules'
     | 'recurringRules'
     | 'budgets'
-  > = ['transactions', 'categories', 'accounts', 'settings', 'meta', 'recurringRules'];
+    | 'people'
+  > = ['transactions', 'categories', 'accounts', 'settings', 'meta', 'recurringRules', 'people'];
   if (hasExtractionRulesStore(db)) storeNames.push('extractionRules');
   if (hasBudgetsStore(db)) storeNames.push('budgets');
 
@@ -532,6 +571,10 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
     for (const b of data.budgets ?? []) {
       await tx.objectStore('budgets').put(b);
     }
+  }
+
+  for (const p of data.people ?? []) {
+    await tx.objectStore('people').put(p);
   }
 
   for (const m of data.meta ?? []) {

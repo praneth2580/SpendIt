@@ -102,7 +102,7 @@ export default function BackupRestoreSettings() {
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Backup</h2>
         <p className="text-muted text-[13px] mb-4">
-          Exports settings, accounts, categories, transactions, extraction rules, recurring rules,
+          Exports settings, accounts, categories, people, transactions, extraction rules, recurring rules,
           and internal meta keys.
         </p>
         <Button fullWidth disabled={busy} onClick={() => void doExport()}>

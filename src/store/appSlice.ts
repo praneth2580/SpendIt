@@ -11,6 +11,8 @@ import {
   syncCategorySpent,
 } from '../lib/aggregates';
 import { sortBudgets } from '../lib/budgets';
+import { findPersonByName, sortPeople } from '../lib/people';
+import { reconcileRefundLinks } from '../lib/refunds';
 import {
   buildTransactionFromRule,
   computeNextRunAt,
@@ -20,6 +22,7 @@ import {
 import {
   clearDatabase,
   deleteStoredBudget,
+  deleteStoredPerson,
   deleteStoredTransaction,
   deleteRecurringRule,
   loadPersistedData,
@@ -28,10 +31,12 @@ import {
   saveBudget,
   saveCategory,
   saveExtractionRules,
+  savePerson,
   saveRecurringRule,
   saveSettings,
   saveSmsDedupeKeys,
   saveTransaction,
+  saveTransactions,
 } from '../lib/db';
 import type {
   AppDataState,
@@ -43,8 +48,10 @@ import type {
   NewBudget,
   NewCategory,
   NewExtractionRule,
+  NewPerson,
   PendingRecurringInstance,
   PendingUpiImport,
+  Person,
   RecurringRule,
   Transaction,
   UserSummary,
@@ -145,6 +152,7 @@ const initialState: AppDataState = {
   transactions: [],
   categories: [],
   accounts: [],
+  people: [],
   budgets: [],
   pendingUpiImport: null,
   pendingRecurringQueue: [],
@@ -163,6 +171,7 @@ async function loadAppState() {
       data.settings,
       data.budgets ?? [],
     ),
+    people: data.people,
     processedSmsKeys: data.processedSmsKeys,
     extractionRules: data.extractionRules,
     recurringRules: data.recurringRules ?? [],
@@ -254,11 +263,11 @@ export const addTransaction = createAsyncThunk(
     { getState },
   ) => {
     const state = getState() as { app: AppDataState };
-    const nextTransaction: Transaction = {
-      ...transaction,
-      id: uuidv4(),
-      createdAt: new Date().toISOString(),
-    };
+    const reconciled = reconcileRefundLinks([
+      { ...transaction, id: uuidv4(), createdAt: new Date().toISOString() },
+      ...state.app.transactions,
+    ]);
+    const nextTransaction = reconciled.transactions[0]!;
 
     await saveTransaction(nextTransaction);
 
@@ -422,8 +431,10 @@ export const importTransactionsBulk = createAsyncThunk(
     const filtered = transactions.filter((t) => !existingIds.has(t.id));
     if (filtered.length === 0) return state.app;
 
-    const nextTransactions = [...filtered, ...state.app.transactions];
-    nextTransactions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const combined = [...filtered, ...state.app.transactions];
+    combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const { transactions: nextTransactions, changedIds } = reconcileRefundLinks(combined);
+    const toSave = new Set([...filtered.map((t) => t.id), ...changedIds]);
 
     const nextState = withDerivedState(
       nextTransactions,
@@ -433,8 +444,7 @@ export const importTransactionsBulk = createAsyncThunk(
       state.app.budgets,
     );
 
-    // Persist each record (fast enough for typical CSV imports).
-    await Promise.all(filtered.map((t) => saveTransaction(t)));
+    await saveTransactions(nextTransactions.filter((t) => toSave.has(t.id)));
     await saveAllCategories(nextState.categories);
 
     return nextState;
@@ -462,13 +472,14 @@ export const updateTransaction = createAsyncThunk(
       createdAt: payload.createdAt ?? existing.createdAt,
     };
 
-    const nextTransactions = state.app.transactions.map((transaction) =>
+    const edited = state.app.transactions.map((transaction) =>
       transaction.id === updated.id ? updated : transaction,
     );
-    nextTransactions.sort(
+    edited.sort(
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
+    const { transactions: nextTransactions, changedIds } = reconcileRefundLinks(edited);
 
     const nextState = withDerivedState(
       nextTransactions,
@@ -478,7 +489,9 @@ export const updateTransaction = createAsyncThunk(
       state.app.budgets,
     );
 
-    await saveTransaction(updated);
+    await saveTransactions(
+      nextTransactions.filter((t) => t.id === updated.id || changedIds.includes(t.id)),
+    );
     await saveAllCategories(nextState.categories);
 
     return nextState;
@@ -489,8 +502,9 @@ export const deleteTransaction = createAsyncThunk(
   'app/deleteTransaction',
   async (id: string, { getState }) => {
     const state = getState() as { app: AppDataState };
-    const nextTransactions = state.app.transactions.filter(
-      (transaction) => transaction.id !== id,
+    // Refunds of a deleted expense lose that link and count as income again.
+    const { transactions: nextTransactions, changedIds } = reconcileRefundLinks(
+      state.app.transactions.filter((transaction) => transaction.id !== id),
     );
     const nextState = withDerivedState(
       nextTransactions,
@@ -501,9 +515,49 @@ export const deleteTransaction = createAsyncThunk(
     );
 
     await deleteStoredTransaction(id);
+    await saveTransactions(nextTransactions.filter((t) => changedIds.includes(t.id)));
     await saveAllCategories(nextState.categories);
 
     return nextState;
+  },
+);
+
+export const upsertPerson = createAsyncThunk(
+  'app/upsertPerson',
+  async (payload: NewPerson & { id?: string }, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const name = payload.name.trim().replace(/\s+/g, ' ');
+    if (!name) throw new Error('Enter a name.');
+
+    const others = state.app.people.filter((p) => p.id !== payload.id);
+    for (const candidate of [name, ...(payload.aliases ?? [])]) {
+      const clash = findPersonByName(others, candidate);
+      if (clash) throw new Error(`“${candidate}” is already used by ${clash.name}.`);
+    }
+
+    const person: Person = {
+      id: payload.id ?? uuidv4(),
+      name,
+      aliases: payload.aliases?.length ? payload.aliases : undefined,
+    };
+    await savePerson(person);
+    return { people: sortPeople([...others, person]), personId: person.id };
+  },
+);
+
+/** Deletes the person only; their transactions stay, without a name. */
+export const removePerson = createAsyncThunk(
+  'app/removePerson',
+  async (id: string, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const transactions = state.app.transactions.map((t) =>
+      t.personId === id ? { ...t, personId: undefined } : t,
+    );
+    await deleteStoredPerson(
+      id,
+      transactions.filter((_, i) => state.app.transactions[i]!.personId === id),
+    );
+    return { people: state.app.people.filter((p) => p.id !== id), transactions };
   },
 );
 
@@ -887,6 +941,13 @@ const appSlice = createSlice({
         ...action.payload,
       }))
       .addCase(deleteTransaction.fulfilled, (state, action) => ({
+        ...state,
+        ...action.payload,
+      }))
+      .addCase(upsertPerson.fulfilled, (state, action) => {
+        state.people = action.payload.people;
+      })
+      .addCase(removePerson.fulfilled, (state, action) => ({
         ...state,
         ...action.payload,
       }))

@@ -4,7 +4,13 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { addAccount, addCategory, importTransactionsBulk } from '../store/appSlice';
+import {
+  addAccount,
+  addCategory,
+  importTransactionsBulk,
+  upsertPerson,
+} from '../store/appSlice';
+import { findPersonByName } from '../lib/people';
 import { store } from '../store';
 import {
   buildPreviewFromNormalized,
@@ -32,7 +38,7 @@ function downloadText(filename: string, content: string, mime = 'text/csv') {
 
 export default function CsvToolsSettings() {
   const dispatch = useAppDispatch();
-  const { transactions, categories, accounts } = useAppSelector((s) => s.app);
+  const { transactions, categories, accounts, people } = useAppSelector((s) => s.app);
 
   const [includeCatalog, setIncludeCatalog] = useState(true);
   const [source, setSource] = useState<ImportSourceId>('auto');
@@ -59,12 +65,13 @@ export default function CsvToolsSettings() {
         existingTransactions: transactions,
         existingAccounts: accounts,
         existingCategories: categories,
+        existingPeople: people,
         skippedInvalid: parsed.skippedInvalid,
       });
     } catch {
       return null;
     }
-  }, [parsed, transactions, accounts, categories]);
+  }, [parsed, transactions, accounts, categories, people]);
 
   const sourceHint =
     source === 'auto'
@@ -75,7 +82,7 @@ export default function CsvToolsSettings() {
 
   const exportNow = () => {
     const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    downloadText(`spendt-transactions-${ts}.csv`, exportTransactionsCsv(transactions, categories, accounts));
+    downloadText(`spendt-transactions-${ts}.csv`, exportTransactionsCsv(transactions, categories, accounts, people));
     if (includeCatalog) {
       downloadText(`spendt-accounts-${ts}.csv`, exportAccountsCsv(accounts));
       downloadText(`spendt-categories-${ts}.csv`, exportCategoriesCsv(categories));
@@ -125,6 +132,10 @@ export default function CsvToolsSettings() {
         ).unwrap();
       }
 
+      for (const name of preview.missingPeople) {
+        await dispatch(upsertPerson({ name })).unwrap();
+      }
+
       const stateNow = store.getState().app;
       const accountByName = new Map(stateNow.accounts.map((a) => [a.name.trim().toLowerCase(), a.id]));
       const categoryByName = new Map(stateNow.categories.map((c) => [c.name.trim().toLowerCase(), c.id]));
@@ -169,6 +180,10 @@ export default function CsvToolsSettings() {
             fromAccountId,
             toAccountId,
             recurringRuleId: t.recurringRuleId,
+            personId: t.personName
+              ? findPersonByName(stateNow.people, t.personName)?.id
+              : undefined,
+            refundLinks: t.refundLinks,
           };
         })
         .filter((t): t is NonNullable<typeof t> => t != null);
@@ -229,7 +244,7 @@ export default function CsvToolsSettings() {
         <h2 className="text-h2 font-semibold text-fg mb-1">Import</h2>
         <p className="text-muted text-[13px] mb-4">
           Choose the app the file came from (or auto-detect). We’ll preview changes and create missing
-          accounts/categories by name.
+          accounts, categories and people by name.
         </p>
 
         <label className="block mb-3">
@@ -287,8 +302,10 @@ export default function CsvToolsSettings() {
               </div>
               <div>
                 Will create <span className="text-fg font-semibold">{preview.missingAccounts.length}</span>{' '}
-                accounts and{' '}
-                <span className="text-fg font-semibold">{preview.missingCategories.length}</span> categories
+                accounts,{' '}
+                <span className="text-fg font-semibold">{preview.missingCategories.length}</span>{' '}
+                categories and{' '}
+                <span className="text-fg font-semibold">{preview.missingPeople.length}</span> people
               </div>
               <div>
                 Skipped <span className="text-fg font-semibold">{preview.skippedExisting}</span> duplicates
@@ -311,7 +328,7 @@ export default function CsvToolsSettings() {
       <ConfirmDialog
         open={showConfirm}
         title="Import CSV?"
-        description="We’ll add the new transactions to your database and create any missing accounts/categories by name. Duplicates will be skipped."
+        description="We’ll add the new transactions to your database and create any missing accounts, categories and people by name. Duplicates will be skipped."
         confirmLabel="Import"
         cancelLabel="Cancel"
         loading={busy}

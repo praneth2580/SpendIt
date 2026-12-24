@@ -8,6 +8,17 @@ import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { deleteTransaction, updateTransaction } from '../store/appSlice';
 import { formatCurrency, formatTransactionDate, getCurrencySymbol } from '../lib/format';
 import { evaluateExpression } from '../lib/calc';
+import {
+  getLinkedRefundTotal,
+  getRefundedByExpense,
+  resolveRefundDrafts,
+  toRefundDrafts,
+  type RefundLinkDraft,
+} from '../lib/refunds';
+import PersonPicker from '../components/PersonPicker';
+import RefundLinksEditor from '../components/RefundLinksEditor';
+import { personRoleLabel } from '../lib/people';
+import ExpenseRefunds from '../components/ExpenseRefunds';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import { categoryStyles, iconColorStyles } from '../lib/styles';
 
@@ -23,6 +34,11 @@ function fromDatetimeLocalValue(value: string): string {
 
 export default function TransactionDetail() {
   const { id } = useParams<{ id: string }>();
+  // Linked refunds open on this same route, so reset unsaved edits per transaction.
+  return <TransactionEditor key={id} id={id} />;
+}
+
+function TransactionEditor({ id }: { id: string | undefined }) {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { transactions, categories, accounts, settings } = useAppSelector(
@@ -42,6 +58,9 @@ export default function TransactionDetail() {
   const [fromAccountId, setFromAccountId] = useState<string | null>(null);
   const [toAccountId, setToAccountId] = useState<string | null>(null);
   const [createdAtLocal, setCreatedAtLocal] = useState<string | null>(null);
+  // null = unchanged
+  const [person, setPerson] = useState<{ id: string | undefined } | null>(null);
+  const [refundDrafts, setRefundDrafts] = useState<RefundLinkDraft[] | null>(null);
   const [calculatorMode, setCalculatorMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -80,6 +99,21 @@ export default function TransactionDetail() {
     : Number.parseFloat(resolvedAmount);
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
 
+  const resolvedPersonId = person ? person.id : transaction?.personId;
+  const resolvedRefundDrafts = refundDrafts ?? toRefundDrafts(transaction?.refundLinks);
+  const refund = resolveRefundDrafts({
+    drafts: resolvedRefundDrafts,
+    refundAmount: resolvedNumericAmount,
+    transactions,
+    refundId: transaction?.id,
+  });
+  const refundedOnThis = transaction
+    ? (getRefundedByExpense(transactions).get(transaction.id) ?? 0)
+    : 0;
+  const refundConflict =
+    refundedOnThis > 0 && (resolvedType !== 'expense' || resolvedNumericAmount < refundedOnThis);
+  const refundIsValid = !refundConflict && (resolvedType !== 'income' || refund.valid);
+
   if (!transaction) {
     return (
       <div className="flex flex-col gap-4">
@@ -107,7 +141,7 @@ export default function TransactionDetail() {
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!amountIsValid) return;
+    if (!amountIsValid || !refundIsValid) return;
     if (resolvedType === 'transfer') {
       if (!selectedFromAccount || !selectedToAccount) return;
       if (selectedFromAccount.id === selectedToAccount.id) return;
@@ -148,6 +182,14 @@ export default function TransactionDetail() {
           fromAccountId: resolvedType === 'transfer' ? selectedFromAccount?.id : undefined,
           toAccountId: resolvedType === 'transfer' ? selectedToAccount?.id : undefined,
           type: resolvedType,
+          personId: resolvedType === 'transfer' ? undefined : resolvedPersonId,
+          refundLinks:
+            resolvedType === 'income' && refund.rows.length > 0
+              ? refund.rows.map((row) => ({
+                  transactionId: row.transactionId,
+                  amount: row.amount,
+                }))
+              : undefined,
           createdAt: fromDatetimeLocalValue(resolvedCreatedAt),
         }),
       ).unwrap();
@@ -211,6 +253,8 @@ export default function TransactionDetail() {
             </p>
           </div>
         </Card>
+
+        {transaction.type === 'expense' ? <ExpenseRefunds expense={transaction} /> : null}
 
         <form onSubmit={handleSave} className="flex flex-col gap-5">
           <div className="flex p-1 rounded-2xl bg-surface-2 border border-border">
@@ -427,7 +471,30 @@ export default function TransactionDetail() {
             </div>
           )}
 
+          {resolvedType !== 'transfer' ? (
+            <PersonPicker
+              label={personRoleLabel(resolvedType)}
+              value={resolvedPersonId}
+              onChange={(personId) => setPerson({ id: personId })}
+            />
+          ) : null}
+
+          {resolvedType === 'income' ? (
+            <RefundLinksEditor
+              drafts={resolvedRefundDrafts}
+              resolved={refund}
+              onChange={setRefundDrafts}
+              refundId={transaction.id}
+            />
+          ) : null}
+
           <div className="flex flex-col gap-2 pt-1">
+            {refundConflict ? (
+              <p className="text-danger text-[13px]">
+                {formatCurrency(refundedOnThis, currency)} is already refunded on this expense. Keep
+                it an expense of at least that amount, or unlink the refund first.
+              </p>
+            ) : null}
             <Button
               type="submit"
               fullWidth
@@ -435,6 +502,7 @@ export default function TransactionDetail() {
                 saving ||
                 deleting ||
                 !amountIsValid ||
+                !refundIsValid ||
                 (resolvedType === 'transfer'
                   ? !selectedFromAccount ||
                     !selectedToAccount ||
@@ -460,7 +528,13 @@ export default function TransactionDetail() {
       <ConfirmDialog
         open={showDeleteConfirm}
         title="Delete transaction?"
-        description={`"${transaction.merchant}" will be removed permanently. Account balances and category totals will update.`}
+        description={`"${transaction.merchant}" will be removed permanently. Account balances and category totals will update.${
+          refundedOnThis > 0
+            ? ` ${formatCurrency(refundedOnThis, currency)} of linked refunds will count as income instead.`
+            : getLinkedRefundTotal(transaction) > 0
+              ? ' The original expense will count in full again.'
+              : ''
+        }`}
         confirmLabel="Delete"
         cancelLabel="Keep"
         loading={deleting}

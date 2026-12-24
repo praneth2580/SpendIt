@@ -12,6 +12,7 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Dashboard** — net worth, monthly budget progress, category breakdown, active budget cards, recent transactions
 - **Transactions** — searchable history of income, expenses, and transfers; filters by category, account, date, and type
 - **Transaction detail** — edit amount, merchant, date, category, and accounts after the fact
+- **People & refunds** — record who sent or received money; link a refund (full, partial, or split) to the original expenses so spending shows the final cost
 - **Insights** — monthly income, net savings, spending vs. last month, top categories, budget usage
 - **Quick add** — fast expense/income/transfer entry; supports PWA shortcuts, share-target prefill, and deep links
 
@@ -144,6 +145,7 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/stats` | Insights |
 | `/add`, `/add-expense` | Quick add sheet |
 | `/settings` | Preferences, categories, accounts |
+| `/settings/people` | People and their other names |
 | `/settings/budgets` | Multi-budget rules |
 | `/settings/recurring` | Recurring payment rules |
 | `/settings/extraction-rules` | SMS parsing rules (Android) |
@@ -158,7 +160,7 @@ Prefill or automate entry via query parameters:
 /add?amount=500&type=expense&merchant=Zomato&categoryId=food&accountId=checking
 ```
 
-Supported params include `amount`, `type` (`expense` \| `income` \| `transfer`), `merchant` / `note`, `categoryId`, `accountId`, `fromAccountId`, and `toAccountId`.
+Supported params include `amount`, `type` (`expense` \| `income` \| `transfer`), `merchant` / `note`, `categoryId`, `accountId`, `fromAccountId`, `toAccountId`, `personId`, and `refundOf` (id of the original expense).
 
 ## Data & privacy
 

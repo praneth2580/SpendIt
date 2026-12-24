@@ -6,6 +6,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrencySymbol } from '../lib/format';
 import { evaluateExpression } from '../lib/calc';
 import BottomSheet from '../components/BottomSheet';
+import { resolveRefundDrafts, type RefundLinkDraft } from '../lib/refunds';
+import PersonPicker from '../components/PersonPicker';
+import RefundLinksEditor from '../components/RefundLinksEditor';
+import { personRoleLabel } from '../lib/people';
 import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import { pickerTileClass } from '../components/pickerTileClass';
@@ -53,7 +57,14 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
   const [calculatorMode, setCalculatorMode] = useState(false);
   const [showCategorySheet, setShowCategorySheet] = useState(false);
   const dispatch = useAppDispatch();
-  const { categories, accounts, settings } = useAppSelector((state) => state.app);
+  const [personId, setPersonId] = useState<string | undefined>(
+    searchParams.get('personId') ?? undefined,
+  );
+  const [refundDrafts, setRefundDrafts] = useState<RefundLinkDraft[]>(() => {
+    const originalId = searchParams.get('refundOf');
+    return originalId ? [{ transactionId: originalId, amount: null }] : [];
+  });
+  const { categories, accounts, settings, transactions, people } = useAppSelector((state) => state.app);
   const navigate = useNavigate();
   const currencySymbol = getCurrencySymbol(settings.currency);
 
@@ -79,6 +90,13 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
       : Number.NaN
     : Number.parseFloat(amount);
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
+
+  const refund = resolveRefundDrafts({
+    drafts: refundDrafts,
+    refundAmount: resolvedNumericAmount,
+    transactions,
+  });
+  const refundIsValid = type !== 'income' || refund.valid;
 
   const clampAmountString = (next: string) => {
     const cleaned = next.replace(/[^\d.]/g, '');
@@ -106,7 +124,7 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amountIsValid) return;
+    if (!amountIsValid || !refundIsValid) return;
     if (type === 'transfer') {
       if (!selectedFromAccount || !selectedToAccount) return;
       if (selectedFromAccount.id === selectedToAccount.id) return;
@@ -121,7 +139,9 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
           (type === 'transfer'
             ? 'Transfer'
             : type === 'income'
-              ? 'Income'
+              ? refundDrafts.length > 0
+                ? 'Refund'
+                : 'Income'
               : (selectedCategory?.name ?? 'Expense')),
         amount:
           type === 'expense'
@@ -141,6 +161,15 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
         fromAccountId: type === 'transfer' ? selectedFromAccount?.id : undefined,
         toAccountId: type === 'transfer' ? selectedToAccount?.id : undefined,
         type: type as 'expense' | 'income' | 'transfer',
+        personId:
+          type !== 'transfer' && people.some((p) => p.id === personId) ? personId : undefined,
+        refundLinks:
+          type === 'income' && refund.rows.length > 0
+            ? refund.rows.map((row) => ({
+                transactionId: row.transactionId,
+                amount: row.amount,
+              }))
+            : undefined,
       }),
     );
 
@@ -378,6 +407,22 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
               </div>
             )}
 
+            {type !== 'transfer' ? (
+              <PersonPicker
+                label={personRoleLabel(type)}
+                value={personId}
+                onChange={setPersonId}
+              />
+            ) : null}
+
+            {type === 'income' ? (
+              <RefundLinksEditor
+                drafts={refundDrafts}
+                resolved={refund}
+                onChange={setRefundDrafts}
+              />
+            ) : null}
+
             <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-3">
               <span className="material-symbols-outlined text-muted">edit_note</span>
               <input
@@ -398,6 +443,7 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
                 fullWidth
                 disabled={
                   !amountIsValid ||
+                  !refundIsValid ||
                   (type === 'transfer'
                     ? !selectedFromAccount ||
                       !selectedToAccount ||

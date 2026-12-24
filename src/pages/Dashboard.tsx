@@ -7,6 +7,7 @@ import {
   findOverallMonthlyBudget,
 } from '../lib/aggregates';
 import { formatCurrency, getCurrentMonthLabel } from '../lib/format';
+import { getRefundedByExpense } from '../lib/refunds';
 import { categoryStyles } from '../lib/styles';
 import EmptyState from '../components/EmptyState';
 import TransactionRow, { CategoryChip } from '../components/FinanceCards';
@@ -14,13 +15,14 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
 export default function Dashboard() {
-  const { user, categories, transactions, settings, accounts, budgets } = useAppSelector(
+  const { user, categories, transactions, settings, accounts, budgets, people } = useAppSelector(
     (state) => state.app,
   );
 
   const currency = settings.currency;
   const monthLabel = getCurrentMonthLabel();
   const recentTransactions = transactions.slice(0, 5);
+  const refundedByExpense = useMemo(() => getRefundedByExpense(transactions), [transactions]);
   const sortedCategories = [...categories].sort((a, b) => b.spent - a.spent);
   const budgetCategories = sortedCategories.filter((c) => c.budgetEnabled);
 
@@ -305,6 +307,8 @@ export default function Dashboard() {
                         ? accounts.find((a) => a.id === transaction.toAccountId)
                         : undefined
                     }
+                    person={people.find((p) => p.id === transaction.personId)}
+                    refundedAmount={refundedByExpense.get(transaction.id)}
                     showChevron
                     to={`/transactions/${transaction.id}`}
                   />

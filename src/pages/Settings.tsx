@@ -267,6 +267,17 @@ export default function Settings() {
       </Card>
 
       <Card>
+        <h2 className="text-h2 font-semibold text-fg mb-1">People</h2>
+        <p className="text-muted text-[13px]">
+          Track who sent you money and who received it, including their other names.
+        </p>
+        <Button to="/settings/people" variant="secondary" fullWidth className="mt-4">
+          <span className="material-symbols-outlined text-[18px]">group</span>
+          Manage people
+        </Button>
+      </Card>
+
+      <Card>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-h2 font-semibold text-fg mb-1">Budgets</h2>

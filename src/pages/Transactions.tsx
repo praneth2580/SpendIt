@@ -6,6 +6,7 @@ import {
   getCategoryMap,
 } from '../lib/aggregates';
 import { formatCurrency, groupTransactionsByDate } from '../lib/format';
+import { getRefundedByExpense } from '../lib/refunds';
 import EmptyState from '../components/EmptyState';
 import TransactionRow, { StatCard } from '../components/FinanceCards';
 import Card from '../components/ui/Card';
@@ -23,7 +24,7 @@ import {
 } from '../lib/transactionFilters';
 
 export default function Transactions() {
-  const { transactions, settings, categories, accounts, user } = useAppSelector(
+  const { transactions, settings, categories, accounts, people, user } = useAppSelector(
     (state) => state.app,
   );
   const currency = settings.currency;
@@ -38,9 +39,11 @@ export default function Transactions() {
   const categoryMap = useMemo(() => getCategoryMap(categories), [categories]);
   const accountMap = useMemo(() => getAccountMap(accounts), [accounts]);
   const filteredTransactions = useMemo(
-    () => applyTransactionFilters(transactions, activeFilters),
-    [transactions, activeFilters],
+    () => applyTransactionFilters(transactions, activeFilters, people),
+    [transactions, activeFilters, people],
   );
+  const personMap = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const refundedByExpense = useMemo(() => getRefundedByExpense(transactions), [transactions]);
   const groupedTransactions = useMemo(
     () => groupTransactionsByDate(filteredTransactions),
     [filteredTransactions],
@@ -60,6 +63,7 @@ export default function Transactions() {
       (f.accountId ?? '') !== (d.accountId ?? '') ||
       (f.fromAccountId ?? '') !== (d.fromAccountId ?? '') ||
       (f.toAccountId ?? '') !== (d.toAccountId ?? '') ||
+      (f.personId ?? '') !== (d.personId ?? '') ||
       (f.amountMin ?? null) !== (d.amountMin ?? null) ||
       (f.amountMax ?? null) !== (d.amountMax ?? null) ||
       (f.start ?? '') !== (d.start ?? '') ||
@@ -157,6 +161,10 @@ export default function Transactions() {
                         ? accountMap.get(transaction.toAccountId)
                         : undefined
                     }
+                    person={
+                      transaction.personId ? personMap.get(transaction.personId) : undefined
+                    }
+                    refundedAmount={refundedByExpense.get(transaction.id)}
                     showChevron
                     to={`/transactions/${transaction.id}`}
                   />
@@ -255,7 +263,7 @@ export default function Transactions() {
             <span className="text-fg text-[13px] font-medium">Search</span>
             <input
               className="input-field"
-              placeholder="Merchant or note text…"
+              placeholder="Merchant, note or person…"
               value={draftFilters.q ?? ''}
               onChange={(e) => setDraftFilters((prev) => ({ ...prev, q: e.target.value }))}
             />
@@ -410,6 +418,26 @@ export default function Transactions() {
               </label>
             </div>
           )}
+
+          {draftFilters.type !== 'transfer' && people.length > 0 ? (
+            <label className="flex flex-col gap-2">
+              <span className="text-fg text-[13px] font-medium">Person</span>
+              <select
+                className="input-field"
+                value={draftFilters.personId ?? ''}
+                onChange={(e) =>
+                  setDraftFilters((prev) => ({ ...prev, personId: e.target.value || undefined }))
+                }
+              >
+                <option value="">Any</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
 
           <div className="flex gap-2 pt-1">
             <Button

@@ -1,4 +1,5 @@
-import type { Transaction, TransactionType } from '../store/types';
+import type { Person, Transaction, TransactionType } from '../store/types';
+import { personMatchesQuery } from './people';
 
 export type DatePreset = 'all' | 'today' | 'week' | 'month' | 'last30' | 'custom';
 
@@ -14,6 +15,7 @@ export type TransactionFilters = {
   accountId?: string;
   fromAccountId?: string;
   toAccountId?: string;
+  personId?: string;
   recurring?: 'all' | 'recurring' | 'nonrecurring';
 };
 
@@ -89,6 +91,7 @@ export function parseTransactionFiltersFromSearchParams(
     accountId: params.get('acc') ?? undefined,
     fromAccountId: params.get('from') ?? undefined,
     toAccountId: params.get('to') ?? undefined,
+    personId: params.get('person') ?? undefined,
     recurring,
   };
 }
@@ -98,7 +101,7 @@ export function writeTransactionFiltersToSearchParams(
   filters: TransactionFilters,
 ) {
   const next = new URLSearchParams(params);
-  const clearKeys = ['preset', 'start', 'end', 'min', 'max', 'q', 'type', 'cat', 'acc', 'from', 'to', 'recurring'];
+  const clearKeys = ['preset', 'start', 'end', 'min', 'max', 'q', 'type', 'cat', 'acc', 'from', 'to', 'person', 'recurring'];
   for (const key of clearKeys) next.delete(key);
 
   if (filters.preset && filters.preset !== 'all') next.set('preset', filters.preset);
@@ -118,6 +121,7 @@ export function writeTransactionFiltersToSearchParams(
   if (filters.accountId) next.set('acc', filters.accountId);
   if (filters.fromAccountId) next.set('from', filters.fromAccountId);
   if (filters.toAccountId) next.set('to', filters.toAccountId);
+  if (filters.personId) next.set('person', filters.personId);
   if (filters.recurring && filters.recurring !== 'all') next.set('recurring', filters.recurring);
   return next;
 }
@@ -213,15 +217,23 @@ export function sanitizeTransactionFilters(filters: TransactionFilters): Transac
 
   if (next.type === 'transfer') {
     next.categoryId = undefined;
+    next.personId = undefined;
   }
 
   return next;
 }
 
-export function applyTransactionFilters(transactions: Transaction[], filters: TransactionFilters): Transaction[] {
+export function applyTransactionFilters(
+  transactions: Transaction[],
+  filters: TransactionFilters,
+  people: Person[] = [],
+): Transaction[] {
   const f = sanitizeTransactionFilters(filters);
 
   const q = f.q?.toLowerCase();
+  const matchingPeople = new Set(
+    q ? people.filter((p) => personMatchesQuery(p, q)).map((p) => p.id) : [],
+  );
   const min = f.amountMin;
   const max = f.amountMax;
 
@@ -234,6 +246,8 @@ export function applyTransactionFilters(transactions: Transaction[], filters: Tr
   return transactions.filter((tx) => {
     if (f.type && f.type !== 'all' && tx.type !== f.type) return false;
     if (f.categoryId && tx.categoryId !== f.categoryId) return false;
+
+    if (f.personId && tx.personId !== f.personId) return false;
 
     if (f.accountId) {
       if (tx.type === 'transfer') {
@@ -249,7 +263,8 @@ export function applyTransactionFilters(transactions: Transaction[], filters: Tr
 
     if (q) {
       const merchant = tx.merchant?.toLowerCase() ?? '';
-      if (!merchant.includes(q)) return false;
+      const personMatches = tx.personId != null && matchingPeople.has(tx.personId);
+      if (!merchant.includes(q) && !personMatches) return false;
     }
 
     const amountAbs = Math.abs(tx.amount);

@@ -1,4 +1,12 @@
-import type { Account, Category, Transaction, TransactionType } from '../store/types';
+import type {
+  Account,
+  Category,
+  Person,
+  RefundLink,
+  Transaction,
+  TransactionType,
+} from '../store/types';
+import { findPersonByName } from './people';
 
 export type CsvRow = Record<string, string>;
 
@@ -105,6 +113,8 @@ export const TRANSACTIONS_CSV_HEADERS = [
   'icon',
   'iconColor',
   'recurringRuleId',
+  'person',
+  'refundOf',
 ] as const;
 
 export type TransactionsCsvHeader = (typeof TRANSACTIONS_CSV_HEADERS)[number];
@@ -123,12 +133,30 @@ export type TransactionImportPreview = {
     fromAccountName?: string;
     toAccountName?: string;
     recurringRuleId?: string;
+    personName?: string;
+    refundLinks?: RefundLink[];
   }>;
   skippedExisting: number;
   skippedInvalid: number;
   missingAccounts: string[];
   missingCategories: string[];
+  missingPeople: string[];
 };
+
+/** `id:amount;id:amount`. Ids may themselves contain colons. */
+export function formatRefundLinks(links?: RefundLink[]): string {
+  return (links ?? []).map((l) => `${l.transactionId}:${l.amount}`).join(';');
+}
+
+export function parseRefundLinks(raw: string): RefundLink[] | undefined {
+  const links = raw.split(';').flatMap((part) => {
+    const at = part.lastIndexOf(':');
+    const transactionId = part.slice(0, Math.max(0, at)).trim();
+    const amount = Number.parseFloat(part.slice(at + 1));
+    return transactionId && amount > 0 ? [{ transactionId, amount }] : [];
+  });
+  return links.length > 0 ? links : undefined;
+}
 
 function getByNameCaseInsensitive<T extends { name: string }>(items: T[], name: string): T | undefined {
   const n = name.trim().toLowerCase();
@@ -162,7 +190,9 @@ export function exportTransactionsCsv(
   transactions: Transaction[],
   categories: Category[],
   accounts: Account[],
+  people: Person[] = [],
 ): string {
+  const personById = new Map(people.map((p) => [p.id, p.name]));
   const categoryById = new Map(categories.map((c) => [c.id, c.name]));
   const accountById = new Map(accounts.map((a) => [a.id, a.name]));
 
@@ -179,6 +209,8 @@ export function exportTransactionsCsv(
     icon: tx.icon,
     iconcolor: tx.iconColor,
     recurringruleid: tx.recurringRuleId ?? '',
+    person: tx.personId ? (personById.get(tx.personId) ?? '') : '',
+    refundof: formatRefundLinks(tx.refundLinks),
   }));
 
   return toCsv([...TRANSACTIONS_CSV_HEADERS], rows);
@@ -220,6 +252,7 @@ export function buildPreviewFromNormalized(args: {
   existingTransactions: Transaction[];
   existingAccounts: Account[];
   existingCategories: Category[];
+  existingPeople?: Person[];
   /** Extra invalid rows already skipped by an adapter. */
   skippedInvalid?: number;
 }): TransactionImportPreview {
@@ -244,6 +277,7 @@ export function buildPreviewFromNormalized(args: {
 
   const missingAccountsSet = new Map<string, string>();
   const missingCategoriesSet = new Map<string, string>();
+  const missingPeopleSet = new Map<string, string>();
   const toCreate: TransactionImportPreview['toCreate'] = [];
   let skippedExisting = 0;
   let skippedInvalid = args.skippedInvalid ?? 0;
@@ -299,6 +333,11 @@ export function buildPreviewFromNormalized(args: {
       continue;
     }
 
+    const personName = candidate.personName?.trim();
+    if (personName && !findPersonByName(args.existingPeople ?? [], personName)) {
+      missingPeopleSet.set(personName.toLowerCase(), personName);
+    }
+
     existingDedupe.add(dedupeKey);
     toCreate.push(candidate);
   }
@@ -311,6 +350,7 @@ export function buildPreviewFromNormalized(args: {
     skippedInvalid,
     missingAccounts: [...missingAccountsSet.values()].sort((a, b) => a.localeCompare(b)),
     missingCategories: [...missingCategoriesSet.values()].sort((a, b) => a.localeCompare(b)),
+    missingPeople: [...missingPeopleSet.values()].sort((a, b) => a.localeCompare(b)),
   };
 }
 

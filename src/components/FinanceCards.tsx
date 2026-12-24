@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import type { Account, Category, Transaction } from '../store/types';
+import type { Account, Category, Person, Transaction } from '../store/types';
 import { formatCurrency, formatTransactionDate } from '../lib/format';
 import { categoryStyles, iconColorStyles } from '../lib/styles';
+import { getLinkedRefundTotal } from '../lib/refunds';
 import Card from './ui/Card';
 
 type TransactionRowProps = {
@@ -12,6 +13,9 @@ type TransactionRowProps = {
   account?: Account;
   fromAccount?: Account;
   toAccount?: Account;
+  person?: Person;
+  /** Expenses only: total refunded so far */
+  refundedAmount?: number;
   to?: string;
   onClick?: () => void;
   showChevron?: boolean;
@@ -27,6 +31,8 @@ export default function TransactionRow({
   account,
   fromAccount,
   toAccount,
+  person,
+  refundedAmount = 0,
   to,
   onClick,
   showChevron = false,
@@ -38,6 +44,19 @@ export default function TransactionRow({
   const showAccountLine = isTransfer
     ? Boolean(fromAccount || toAccount)
     : Boolean(account);
+
+  const refundAmount = isIncome ? getLinkedRefundTotal(transaction) : refundedAmount;
+  const isWhole = refundAmount >= Math.abs(transaction.amount);
+  const refundLabel =
+    refundAmount <= 0
+      ? null
+      : isIncome
+        ? isWhole
+          ? 'Refund'
+          : `${formatCurrency(refundAmount, currency)} is refund`
+        : isWhole
+          ? 'Fully refunded'
+          : `${formatCurrency(refundAmount, currency)} refunded`;
 
   const inner = (
       <div className="flex items-center justify-between gap-4 w-full">
@@ -57,6 +76,7 @@ export default function TransactionRow({
             <span className="text-fg font-medium truncate">{transaction.merchant}</span>
             <span className="text-muted text-[12px] truncate">
               {formatTransactionDate(transaction.createdAt)}
+              {person ? ` · ${isIncome ? 'from' : 'to'} ${person.name}` : ''}
               {category ? ` · ${category.name}` : ''}
               {showAccountLine
                 ? isTransfer
@@ -69,17 +89,22 @@ export default function TransactionRow({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={clsx(
-              'font-semibold tabular-nums text-[15px]',
-              isTransfer ? 'text-muted' : isIncome ? 'text-success' : 'text-fg',
-            )}
-          >
-            {isTransfer
-              ? formatCurrency(Math.abs(transaction.amount), currency, {
-                  showSign: false,
-                })
-              : formatCurrency(transaction.amount, currency, { showSign: true })}
+          <span className="flex flex-col items-end">
+            <span
+              className={clsx(
+                'font-semibold tabular-nums text-[15px]',
+                isTransfer ? 'text-muted' : isIncome ? 'text-success' : 'text-fg',
+              )}
+            >
+              {isTransfer
+                ? formatCurrency(Math.abs(transaction.amount), currency, {
+                    showSign: false,
+                  })
+                : formatCurrency(transaction.amount, currency, { showSign: true })}
+            </span>
+            {refundLabel ? (
+              <span className="text-muted text-[12px] tabular-nums">{refundLabel}</span>
+            ) : null}
           </span>
           {showNavAffordance ? (
             <span className="material-symbols-outlined text-muted text-[18px]">

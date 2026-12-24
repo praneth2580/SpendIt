@@ -15,10 +15,13 @@ import {
   toRefundDrafts,
   type RefundLinkDraft,
 } from '../lib/refunds';
+import PaymentMethodPicker from '../components/PaymentMethodPicker';
+import { paymentRoleLabel } from '../lib/payment';
 import PersonPicker from '../components/PersonPicker';
 import RefundLinksEditor from '../components/RefundLinksEditor';
 import { personRoleLabel } from '../lib/people';
 import ExpenseRefunds from '../components/ExpenseRefunds';
+import type { PaymentMethod, RefundKind } from '../store/types';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import { categoryStyles, iconColorStyles } from '../lib/styles';
 
@@ -60,6 +63,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const [createdAtLocal, setCreatedAtLocal] = useState<string | null>(null);
   // null = unchanged
   const [person, setPerson] = useState<{ id: string | undefined } | null>(null);
+  const [payment, setPayment] = useState<{ method: PaymentMethod | undefined } | null>(null);
+  const [refundKind, setRefundKind] = useState<RefundKind | null>(null);
   const [refundDrafts, setRefundDrafts] = useState<RefundLinkDraft[] | null>(null);
   const [calculatorMode, setCalculatorMode] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -100,6 +105,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
 
   const resolvedPersonId = person ? person.id : transaction?.personId;
+  const resolvedPaymentMethod = payment ? payment.method : transaction?.paymentMethod;
+  const resolvedRefundKind = refundKind ?? transaction?.refundKind ?? 'refund';
   const resolvedRefundDrafts = refundDrafts ?? toRefundDrafts(transaction?.refundLinks);
   const refund = resolveRefundDrafts({
     drafts: resolvedRefundDrafts,
@@ -183,6 +190,9 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           toAccountId: resolvedType === 'transfer' ? selectedToAccount?.id : undefined,
           type: resolvedType,
           personId: resolvedType === 'transfer' ? undefined : resolvedPersonId,
+          paymentMethod: resolvedType === 'transfer' ? undefined : resolvedPaymentMethod,
+          refundKind:
+            resolvedType === 'income' && refund.rows.length > 0 ? resolvedRefundKind : undefined,
           refundLinks:
             resolvedType === 'income' && refund.rows.length > 0
               ? refund.rows.map((row) => ({
@@ -472,11 +482,18 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           )}
 
           {resolvedType !== 'transfer' ? (
-            <PersonPicker
-              label={personRoleLabel(resolvedType)}
-              value={resolvedPersonId}
-              onChange={(personId) => setPerson({ id: personId })}
-            />
+            <>
+              <PersonPicker
+                label={personRoleLabel(resolvedType)}
+                value={resolvedPersonId}
+                onChange={(personId) => setPerson({ id: personId })}
+              />
+              <PaymentMethodPicker
+                label={paymentRoleLabel(resolvedType)}
+                value={resolvedPaymentMethod}
+                onChange={(method) => setPayment({ method })}
+              />
+            </>
           ) : null}
 
           {resolvedType === 'income' ? (
@@ -484,6 +501,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
               drafts={resolvedRefundDrafts}
               resolved={refund}
               onChange={setRefundDrafts}
+              kind={resolvedRefundKind}
+              onKindChange={setRefundKind}
               refundId={transaction.id}
             />
           ) : null}
@@ -491,8 +510,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           <div className="flex flex-col gap-2 pt-1">
             {refundConflict ? (
               <p className="text-danger text-[13px]">
-                {formatCurrency(refundedOnThis, currency)} is already refunded on this expense. Keep
-                it an expense of at least that amount, or unlink the refund first.
+                {formatCurrency(refundedOnThis, currency)} is already paid back on this expense.
+                Keep it an expense of at least that amount, or unlink the money back first.
               </p>
             ) : null}
             <Button
@@ -530,7 +549,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
         title="Delete transaction?"
         description={`"${transaction.merchant}" will be removed permanently. Account balances and category totals will update.${
           refundedOnThis > 0
-            ? ` ${formatCurrency(refundedOnThis, currency)} of linked refunds will count as income instead.`
+            ? ` ${formatCurrency(refundedOnThis, currency)} already paid back will count as income instead.`
             : getLinkedRefundTotal(transaction) > 0
               ? ' The original expense will count in full again.'
               : ''

@@ -7,9 +7,12 @@ import { getCurrencySymbol } from '../lib/format';
 import { evaluateExpression } from '../lib/calc';
 import BottomSheet from '../components/BottomSheet';
 import { resolveRefundDrafts, type RefundLinkDraft } from '../lib/refunds';
+import PaymentMethodPicker from '../components/PaymentMethodPicker';
+import { parsePaymentMethod, parseRefundKind, paymentRoleLabel, refundKindName } from '../lib/payment';
 import PersonPicker from '../components/PersonPicker';
 import RefundLinksEditor from '../components/RefundLinksEditor';
 import { personRoleLabel } from '../lib/people';
+import type { PaymentMethod, RefundKind } from '../store/types';
 import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import { pickerTileClass } from '../components/pickerTileClass';
@@ -64,6 +67,12 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
     const originalId = searchParams.get('refundOf');
     return originalId ? [{ transactionId: originalId, amount: null }] : [];
   });
+  const [refundKind, setRefundKind] = useState<RefundKind>(
+    parseRefundKind(searchParams.get('refundKind')) ?? 'refund',
+  );
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | undefined>(
+    parsePaymentMethod(searchParams.get('paymentMethod')),
+  );
   const { categories, accounts, settings, transactions, people } = useAppSelector((state) => state.app);
   const navigate = useNavigate();
   const currencySymbol = getCurrencySymbol(settings.currency);
@@ -96,6 +105,12 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
     refundAmount: resolvedNumericAmount,
     transactions,
   });
+  const refundedName = transactions.find(
+    (tx) => tx.id === refundDrafts[0]?.transactionId,
+  )?.merchant;
+  const defaultRefundNote = refundedName
+    ? `${refundKindName(refundKind)}: ${refundedName}`
+    : refundKindName(refundKind);
   const refundIsValid = type !== 'income' || refund.valid;
 
   const clampAmountString = (next: string) => {
@@ -140,7 +155,7 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
             ? 'Transfer'
             : type === 'income'
               ? refundDrafts.length > 0
-                ? 'Refund'
+                ? defaultRefundNote
                 : 'Income'
               : (selectedCategory?.name ?? 'Expense')),
         amount:
@@ -163,6 +178,8 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
         type: type as 'expense' | 'income' | 'transfer',
         personId:
           type !== 'transfer' && people.some((p) => p.id === personId) ? personId : undefined,
+        paymentMethod: type === 'transfer' ? undefined : paymentMethod,
+        refundKind: type === 'income' && refund.rows.length > 0 ? refundKind : undefined,
         refundLinks:
           type === 'income' && refund.rows.length > 0
             ? refund.rows.map((row) => ({
@@ -408,11 +425,18 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
             )}
 
             {type !== 'transfer' ? (
-              <PersonPicker
-                label={personRoleLabel(type)}
-                value={personId}
-                onChange={setPersonId}
-              />
+              <>
+                <PersonPicker
+                  label={personRoleLabel(type)}
+                  value={personId}
+                  onChange={setPersonId}
+                />
+                <PaymentMethodPicker
+                  label={paymentRoleLabel(type)}
+                  value={paymentMethod}
+                  onChange={setPaymentMethod}
+                />
+              </>
             ) : null}
 
             {type === 'income' ? (
@@ -420,6 +444,8 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
                 drafts={refundDrafts}
                 resolved={refund}
                 onChange={setRefundDrafts}
+                kind={refundKind}
+                onKindChange={setRefundKind}
               />
             ) : null}
 
@@ -430,7 +456,11 @@ export default function QuickAddExpense({ embedded = false, onDone }: QuickAddEx
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="flex-1 bg-transparent text-fg outline-none placeholder:text-subtle"
-                placeholder="Note (optional)"
+                placeholder={
+                  type === 'income' && refundDrafts.length > 0
+                    ? defaultRefundNote
+                    : 'Note (optional)'
+                }
               />
             </div>
 

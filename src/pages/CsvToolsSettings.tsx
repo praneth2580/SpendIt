@@ -184,6 +184,8 @@ export default function CsvToolsSettings() {
               ? findPersonByName(stateNow.people, t.personName)?.id
               : undefined,
             refundLinks: t.refundLinks,
+            refundKind: t.refundKind,
+            paymentMethod: t.paymentMethod,
           };
         })
         .filter((t): t is NonNullable<typeof t> => t != null);

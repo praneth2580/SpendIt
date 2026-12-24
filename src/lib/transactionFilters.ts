@@ -1,4 +1,5 @@
-import type { Person, Transaction, TransactionType } from '../store/types';
+import type { PaymentMethod, Person, Transaction, TransactionType } from '../store/types';
+import { parsePaymentMethod } from './payment';
 import { personMatchesQuery } from './people';
 
 export type DatePreset = 'all' | 'today' | 'week' | 'month' | 'last30' | 'custom';
@@ -16,6 +17,7 @@ export type TransactionFilters = {
   fromAccountId?: string;
   toAccountId?: string;
   personId?: string;
+  paymentMethod?: PaymentMethod;
   recurring?: 'all' | 'recurring' | 'nonrecurring';
 };
 
@@ -92,6 +94,7 @@ export function parseTransactionFiltersFromSearchParams(
     fromAccountId: params.get('from') ?? undefined,
     toAccountId: params.get('to') ?? undefined,
     personId: params.get('person') ?? undefined,
+    paymentMethod: parsePaymentMethod(params.get('via')),
     recurring,
   };
 }
@@ -101,7 +104,7 @@ export function writeTransactionFiltersToSearchParams(
   filters: TransactionFilters,
 ) {
   const next = new URLSearchParams(params);
-  const clearKeys = ['preset', 'start', 'end', 'min', 'max', 'q', 'type', 'cat', 'acc', 'from', 'to', 'person', 'recurring'];
+  const clearKeys = ['preset', 'start', 'end', 'min', 'max', 'q', 'type', 'cat', 'acc', 'from', 'to', 'person', 'via', 'recurring'];
   for (const key of clearKeys) next.delete(key);
 
   if (filters.preset && filters.preset !== 'all') next.set('preset', filters.preset);
@@ -122,6 +125,7 @@ export function writeTransactionFiltersToSearchParams(
   if (filters.fromAccountId) next.set('from', filters.fromAccountId);
   if (filters.toAccountId) next.set('to', filters.toAccountId);
   if (filters.personId) next.set('person', filters.personId);
+  if (filters.paymentMethod) next.set('via', filters.paymentMethod);
   if (filters.recurring && filters.recurring !== 'all') next.set('recurring', filters.recurring);
   return next;
 }
@@ -218,6 +222,7 @@ export function sanitizeTransactionFilters(filters: TransactionFilters): Transac
   if (next.type === 'transfer') {
     next.categoryId = undefined;
     next.personId = undefined;
+    next.paymentMethod = undefined;
   }
 
   return next;
@@ -248,6 +253,7 @@ export function applyTransactionFilters(
     if (f.categoryId && tx.categoryId !== f.categoryId) return false;
 
     if (f.personId && tx.personId !== f.personId) return false;
+    if (f.paymentMethod && tx.paymentMethod !== f.paymentMethod) return false;
 
     if (f.accountId) {
       if (tx.type === 'transfer') {

@@ -1,4 +1,5 @@
 import { parseCsv, parseRefundLinks, type CsvRow } from '../csv';
+import { parsePaymentMethod, parseRefundKind } from '../payment';
 import type { TransactionType } from '../../store/types';
 import {
   defaultIconColorForType,
@@ -112,6 +113,8 @@ export const spendtAdapter: ImportAdapter = {
         recurringRuleId,
         personName: rowGet(row, 'person') || undefined,
         refundLinks: type === 'income' ? parseRefundLinks(rowGet(row, 'refundof')) : undefined,
+        refundKind: type === 'income' ? parseRefundKind(rowGet(row, 'refundkind')) : undefined,
+        paymentMethod: parsePaymentMethod(rowGet(row, 'paymentmethod')),
       });
     }
 

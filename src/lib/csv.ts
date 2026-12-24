@@ -1,7 +1,9 @@
 import type {
   Account,
   Category,
+  PaymentMethod,
   Person,
+  RefundKind,
   RefundLink,
   Transaction,
   TransactionType,
@@ -115,6 +117,8 @@ export const TRANSACTIONS_CSV_HEADERS = [
   'recurringRuleId',
   'person',
   'refundOf',
+  'refundKind',
+  'paymentMethod',
 ] as const;
 
 export type TransactionsCsvHeader = (typeof TRANSACTIONS_CSV_HEADERS)[number];
@@ -135,6 +139,8 @@ export type TransactionImportPreview = {
     recurringRuleId?: string;
     personName?: string;
     refundLinks?: RefundLink[];
+    refundKind?: RefundKind;
+    paymentMethod?: PaymentMethod;
   }>;
   skippedExisting: number;
   skippedInvalid: number;
@@ -211,6 +217,8 @@ export function exportTransactionsCsv(
     recurringruleid: tx.recurringRuleId ?? '',
     person: tx.personId ? (personById.get(tx.personId) ?? '') : '',
     refundof: formatRefundLinks(tx.refundLinks),
+    refundkind: tx.refundLinks?.length ? (tx.refundKind ?? 'refund') : '',
+    paymentmethod: tx.paymentMethod ?? '',
   }));
 
   return toCsv([...TRANSACTIONS_CSV_HEADERS], rows);

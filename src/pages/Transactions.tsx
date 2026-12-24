@@ -6,6 +6,7 @@ import {
   getCategoryMap,
 } from '../lib/aggregates';
 import { formatCurrency, groupTransactionsByDate } from '../lib/format';
+import { PAYMENT_METHODS, parsePaymentMethod } from '../lib/payment';
 import { getRefundedByExpense } from '../lib/refunds';
 import EmptyState from '../components/EmptyState';
 import TransactionRow, { StatCard } from '../components/FinanceCards';
@@ -63,6 +64,7 @@ export default function Transactions() {
       (f.accountId ?? '') !== (d.accountId ?? '') ||
       (f.fromAccountId ?? '') !== (d.fromAccountId ?? '') ||
       (f.toAccountId ?? '') !== (d.toAccountId ?? '') ||
+      (f.paymentMethod ?? '') !== (d.paymentMethod ?? '') ||
       (f.personId ?? '') !== (d.personId ?? '') ||
       (f.amountMin ?? null) !== (d.amountMin ?? null) ||
       (f.amountMax ?? null) !== (d.amountMax ?? null) ||
@@ -418,6 +420,29 @@ export default function Transactions() {
               </label>
             </div>
           )}
+
+          {draftFilters.type !== 'transfer' ? (
+            <label className="flex flex-col gap-2">
+              <span className="text-fg text-[13px] font-medium">Payment method</span>
+              <select
+                className="input-field"
+                value={draftFilters.paymentMethod ?? ''}
+                onChange={(e) =>
+                  setDraftFilters((prev) => ({
+                    ...prev,
+                    paymentMethod: parsePaymentMethod(e.target.value),
+                  }))
+                }
+              >
+                <option value="">Any</option>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
 
           {draftFilters.type !== 'transfer' && people.length > 0 ? (
             <label className="flex flex-col gap-2">

@@ -71,7 +71,11 @@ export function reconcileRefundLinks(transactions: Transaction[]): {
       links.every((link, index) => link.amount === tx.refundLinks![index]!.amount);
     if (unchanged) continue;
 
-    next[i] = { ...tx, refundLinks: links.length > 0 ? links : undefined };
+    next[i] = {
+      ...tx,
+      refundLinks: links.length > 0 ? links : undefined,
+      refundKind: links.length > 0 ? tx.refundKind : undefined,
+    };
     changedIds.push(tx.id);
   }
 
@@ -139,7 +143,7 @@ export function resolveRefundDrafts(args: {
     const amount = Number.isFinite(typedAmount) ? roundMoney(typedAmount) : 0;
     let error: string | undefined;
     if (!(amount > 0)) error = 'Enter an amount above 0.';
-    else if (amount > available) error = 'More than what is left to refund.';
+    else if (amount > available) error = 'More than what is left on this expense.';
     return { transactionId: draft.transactionId, amount, available, error };
   });
 

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import clsx from 'clsx';
+import type { RefundKind } from '../store/types';
 import { useAppSelector } from '../store/hooks';
 import { formatCurrency, formatTransactionDate } from '../lib/format';
 import { personMatchesQuery } from '../lib/people';
@@ -17,6 +19,8 @@ type RefundLinksEditorProps = {
   drafts: RefundLinkDraft[];
   resolved: ResolvedRefund;
   onChange: (drafts: RefundLinkDraft[]) => void;
+  kind: RefundKind;
+  onKindChange: (kind: RefundKind) => void;
   /** Set when editing a saved refund */
   refundId?: string;
 };
@@ -25,6 +29,8 @@ export default function RefundLinksEditor({
   drafts,
   resolved,
   onChange,
+  kind,
+  onKindChange,
   refundId,
 }: RefundLinksEditorProps) {
   const { transactions, people, settings } = useAppSelector((state) => state.app);
@@ -72,8 +78,37 @@ export default function RefundLinksEditor({
   return (
     <div>
       <p className="section-label mb-2">
-        Refund for <span className="font-normal normal-case">(optional)</span>
+        Pays back an expense <span className="font-normal normal-case">(optional)</span>
       </p>
+
+      {drafts.length > 0 ? (
+        <div
+          role="group"
+          aria-label="Kind of money back"
+          className="flex p-1 mb-2 rounded-2xl bg-surface-2 border border-border"
+        >
+          {(
+            [
+              ['refund', 'Refund', 'Shop or service'],
+              ['repayment', 'Repayment', 'Someone paid me back'],
+            ] as const
+          ).map(([value, label, hint]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={kind === value}
+              onClick={() => onKindChange(value)}
+              className={clsx(
+                'flex-1 py-2 rounded-xl transition-all',
+                kind === value ? 'bg-surface text-fg shadow-card' : 'text-muted',
+              )}
+            >
+              <span className="block text-[14px] font-medium">{label}</span>
+              <span className="block text-[12px] text-muted">{hint}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         {resolved.rows.map((row, index) => {
@@ -96,7 +131,7 @@ export default function RefundLinksEditor({
                 <input
                   type="text"
                   inputMode="decimal"
-                  aria-label={`Refund amount for ${name}`}
+                  aria-label={`Amount paid back for ${name}`}
                   value={draft?.amount ?? String(row.amount)}
                   onChange={(event) => setAmount(row.transactionId, event.target.value)}
                   className="input-field !w-28 text-right tabular-nums"
@@ -125,12 +160,12 @@ export default function RefundLinksEditor({
 
       {resolved.overLinked ? (
         <p className="text-danger text-[12px] mt-2">
-          Linked amounts add up to {formatCurrency(resolved.linked, currency)}, more than this
-          refund.
+          Linked amounts add up to {formatCurrency(resolved.linked, currency)}, more than you
+          received.
         </p>
       ) : drafts.length > 0 ? (
         <p className="text-muted text-[12px] mt-2">
-          {formatCurrency(resolved.linked, currency)} refunded
+          {formatCurrency(resolved.linked, currency)} {kind === 'repayment' ? 'repaid' : 'refunded'}
           {resolved.unlinked > 0
             ? ` · ${formatCurrency(resolved.unlinked, currency)} not linked, counts as income`
             : ''}
@@ -148,7 +183,7 @@ export default function RefundLinksEditor({
           />
           {candidates.length === 0 ? (
             <p className="text-muted text-[13px] py-4 text-center">
-              No expenses left to refund{query.trim() ? ' match this search' : ''}.
+              No expenses left to pay back{query.trim() ? ' match this search' : ''}.
             </p>
           ) : (
             <ul className="flex flex-col">

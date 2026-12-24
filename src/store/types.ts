@@ -10,6 +10,12 @@ export interface Person {
 
 export type NewPerson = Omit<Person, 'id'>;
 
+/** How the money moved, separate from which account it landed in. */
+export type PaymentMethod = 'cash' | 'upi' | 'bank' | 'card' | 'cheque' | 'other';
+
+/** refund = a seller gave money back; repayment = a person paid back their share */
+export type RefundKind = 'refund' | 'repayment';
+
 /** Part of a refund (income) that pays back one earlier expense. */
 export interface RefundLink {
   transactionId: string;
@@ -42,6 +48,10 @@ export interface Transaction {
   personId?: string;
   /** Income only: earlier expenses this money refunds. Any unlinked part is normal income. */
   refundLinks?: RefundLink[];
+  /** Set with refundLinks; missing means refund */
+  refundKind?: RefundKind;
+  /** Not used for transfers */
+  paymentMethod?: PaymentMethod;
 }
 
 export interface Category {

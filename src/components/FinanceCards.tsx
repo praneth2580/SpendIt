@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import type { Account, Category, Person, Transaction } from '../store/types';
 import { formatCurrency, formatTransactionDate } from '../lib/format';
 import { categoryStyles, iconColorStyles } from '../lib/styles';
+import { paymentMethodName, refundKindName } from '../lib/payment';
 import { getLinkedRefundTotal } from '../lib/refunds';
 import Card from './ui/Card';
 
@@ -52,11 +53,11 @@ export default function TransactionRow({
       ? null
       : isIncome
         ? isWhole
-          ? 'Refund'
-          : `${formatCurrency(refundAmount, currency)} is refund`
+          ? refundKindName(transaction.refundKind)
+          : `${formatCurrency(refundAmount, currency)} is ${refundKindName(transaction.refundKind).toLowerCase()}`
         : isWhole
-          ? 'Fully refunded'
-          : `${formatCurrency(refundAmount, currency)} refunded`;
+          ? 'Fully paid back'
+          : `${formatCurrency(refundAmount, currency)} paid back`;
 
   const inner = (
       <div className="flex items-center justify-between gap-4 w-full">
@@ -77,6 +78,7 @@ export default function TransactionRow({
             <span className="text-muted text-[12px] truncate">
               {formatTransactionDate(transaction.createdAt)}
               {person ? ` · ${isIncome ? 'from' : 'to'} ${person.name}` : ''}
+              {transaction.paymentMethod ? ` · ${paymentMethodName(transaction.paymentMethod)}` : ''}
               {category ? ` · ${category.name}` : ''}
               {showAccountLine
                 ? isTransfer

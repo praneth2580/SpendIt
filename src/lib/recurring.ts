@@ -94,7 +94,10 @@ function accountsMatchRule(tx: Transaction, rule: RecurringRule): boolean {
       tx.toAccountId === rule.toAccountId
     );
   }
-  return tx.type === rule.type && tx.accountId === rule.accountId;
+  if (tx.type !== rule.type) return false;
+  if (tx.accountId === rule.accountId) return true;
+  // The account of a payment read from a message is a guess, so go by the exact amount.
+  return tx.id.startsWith('sms-') && Math.abs(Math.abs(tx.amount) - Math.abs(rule.amount)) < 0.005;
 }
 
 /**

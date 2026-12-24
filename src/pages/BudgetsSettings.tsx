@@ -17,6 +17,7 @@ import { categoryStyles } from '../lib/styles';
 import { BUDGET_ICON_OPTIONS, COLOR_OPTIONS } from '../lib/seed';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { removeBudget, upsertBudget } from '../store/appSlice';
+import { getBudgetLimit } from '../lib/rollover';
 import type { Budget, BudgetPeriod } from '../store/types';
 
 const PERIOD_OPTIONS: Array<{ value: BudgetPeriod; label: string }> = [
@@ -242,7 +243,8 @@ export default function BudgetsSettings() {
 
   const renderBudgetCard = (budget: Budget) => {
     const spent = computeBudgetSpent(budget, transactions);
-    const left = budget.amount - spent;
+    const limit = getBudgetLimit(budget, transactions);
+    const left = limit - spent;
     const filterBits: string[] = [];
     if (budget.categoryIds?.length) {
       filterBits.push(
@@ -281,10 +283,11 @@ export default function BudgetsSettings() {
           </span>
         </span>
         <span className="my-2 block">
-          <BudgetBar spent={spent} limit={budget.amount} />
+          <BudgetBar spent={spent} limit={limit} />
         </span>
         <span className="block text-muted text-[14px] tabular-nums">
-          {money(spent)} of {money(budget.amount)}, {formatWindowLabel(budget)}
+          {money(spent)} of {money(limit)}, {formatWindowLabel(budget)}
+          {limit > budget.amount ? `, ${money(limit - budget.amount)} carried over` : null}
         </span>
         <span className="block truncate text-muted text-[14px]">{filterBits.join(', ')}</span>
       </button>
@@ -537,8 +540,8 @@ export default function BudgetsSettings() {
                 onChange={(checked) => setDraft((d) => ({ ...d, includeTransfer: checked }))}
               />
               <ToggleRow
-                label="Rollover unused amount"
-                description="Carry leftover budget into the next period."
+                label="Carry over what’s left"
+                description="Unspent money is added to the next period, starting with this one. Overspending isn’t."
                 checked={draft.rolloverEnabled}
                 onChange={(checked) => setDraft((d) => ({ ...d, rolloverEnabled: checked }))}
               />

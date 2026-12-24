@@ -52,6 +52,8 @@ export interface Transaction {
   refundKind?: RefundKind;
   /** Not used for transfers */
   paymentMethod?: PaymentMethod;
+  /** A payment message found to be about this entry, which was added another way */
+  smsId?: string;
 }
 
 export interface Category {
@@ -95,7 +97,7 @@ export interface AppSettings {
   netWorthChangePercent: number;
   /** Android only: listen for bank/UPI SMS */
   smsAutoImport: boolean;
-  /** confirm = bottom sheet; auto = save immediately */
+  /** While the app is open: confirm = ask for the name; auto = save immediately */
   smsImportMode: SmsImportMode;
   /**
    * smart = match existing tx on due day, else ask;
@@ -134,28 +136,22 @@ export type NewExtractionRule = Omit<ExtractionRule, 'id' | 'priority'> & {
   priority?: number;
 };
 
-export interface PendingUpiImportAction {
-  ruleId?: string;
-  ruleName?: string;
-  categoryId?: string;
-  accountId?: string;
-  merchant: string;
-  type: 'expense' | 'income';
-  promptCategory: boolean;
-  promptAccount: boolean;
-  promptNote: boolean;
-}
-
+/** A payment from a message, with our best guess at the details */
 export interface PendingUpiImport {
+  /** Id its transaction will have */
   id: string;
   amount: number;
   type: 'expense' | 'income';
-  merchant: string;
+  /** Empty when unknown */
+  name: string;
+  categoryId?: string;
+  accountId?: string;
+  paymentMethod: PaymentMethod;
   body: string;
-  sender: string;
   timestamp: number;
   dedupeKey: string;
-  action: PendingUpiImportAction;
+  /** A rule says to save these without asking */
+  skipAsking: boolean;
 }
 
 /** A due recurring run waiting for confirm / link / create */
@@ -228,7 +224,10 @@ export interface Budget {
   accountIds?: string[];
   /** Defaults to ['expense'] */
   includeTypes?: BudgetIncludeType[];
+  /** Unspent money moves to the next period */
   rolloverEnabled?: boolean;
+  /** First period (yyyy-mm-dd) rollover counts, and the amount carried into it */
+  rolloverFrom?: { date: string; amount: number };
   icon: string;
   color: 'primary' | 'secondary' | 'tertiary';
   active: boolean;

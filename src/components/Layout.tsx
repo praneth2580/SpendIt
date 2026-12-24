@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import { useRecurringBackground } from '../hooks/useRecurringBackground';
+import { useAutoBackup } from '../hooks/useAutoBackup';
 import { useBudgetWidget } from '../hooks/useBudgetWidget';
 import { useUpiSmsListener } from '../hooks/useUpiSmsListener';
 import TopAppBar from './TopAppBar';
@@ -13,6 +14,7 @@ export default function Layout() {
   useUpiSmsListener();
   useRecurringBackground();
   useBudgetWidget();
+  useAutoBackup();
 
   return (
     <div className="relative min-h-screen bg-app text-fg">

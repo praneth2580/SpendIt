@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isNative } from '../lib/capacitor';
+import { importSms } from '../lib/smsImport';
 import { refreshRecurring } from '../store/appSlice';
 import { store } from '../store';
 
@@ -22,24 +23,31 @@ function hasRecurringQuery(path: string): boolean {
   }
 }
 
-async function prepareRecurringDeepLink(path: string): Promise<void> {
-  if (!hasRecurringQuery(path)) return;
-  const { hydrated } = store.getState().app;
-  if (!hydrated) {
-    await new Promise<void>((resolve) => {
-      const unsub = store.subscribe(() => {
-        if (store.getState().app.hydrated) {
-          unsub();
-          resolve();
-        }
-      });
-      if (store.getState().app.hydrated) {
-        unsub();
-        resolve();
-      }
+async function whenHydrated(): Promise<void> {
+  if (store.getState().app.hydrated) return;
+  await new Promise<void>((resolve) => {
+    const unsubscribe = store.subscribe(() => {
+      if (!store.getState().app.hydrated) return;
+      unsubscribe();
+      resolve();
     });
+  });
+}
+
+/** Makes sure what the link points to exists. Returns the page to open. */
+async function prepareDeepLink(path: string): Promise<string> {
+  if (path.startsWith('/transactions/sms-')) {
+    await whenHydrated();
+    await importSms();
+    // The payment may have been in the app already, under another id.
+    const smsId = path.slice('/transactions/'.length);
+    const existing = store.getState().app.transactions.find((tx) => tx.smsId === smsId);
+    if (existing) return `/transactions/${existing.id}`;
+  } else if (hasRecurringQuery(path)) {
+    await whenHydrated();
+    await store.dispatch(refreshRecurring());
   }
-  await store.dispatch(refreshRecurring());
+  return path;
 }
 
 export default function NativeDeepLinks() {
@@ -57,9 +65,9 @@ export default function NativeDeepLinks() {
     let stopped = false;
 
     const open = async (url: string) => {
-      const path = toAppPath(url);
-      if (!path) return;
-      await prepareRecurringDeepLink(path);
+      const link = toAppPath(url);
+      if (!link) return;
+      const path = await prepareDeepLink(link);
       // A cold start reports the same link twice. Opening it twice would leave a second add
       // screen behind the first, so closing or saving would seem to do nothing.
       if (`${window.location.pathname}${window.location.search}` === path) return;

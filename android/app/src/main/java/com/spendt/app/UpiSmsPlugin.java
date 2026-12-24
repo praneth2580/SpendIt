@@ -1,7 +1,6 @@
 package com.spendt.app;
 
 import android.Manifest;
-import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -21,13 +20,12 @@ public class UpiSmsPlugin extends Plugin {
 
     static final String SMS = "sms";
     private static UpiSmsPlugin instance;
-    private boolean inForeground = true;
+    private boolean inForeground = false;
 
     @Override
     public void load() {
         super.load();
         instance = this;
-        flushQueue();
     }
 
     @Override
@@ -58,14 +56,9 @@ public class UpiSmsPlugin extends Plugin {
         return inForeground;
     }
 
-    public void deliverSms(JSObject payload) {
-        notifyListeners("upiSmsReceived", payload);
-    }
-
-    private void flushQueue() {
-        for (JSObject item : UpiSmsQueue.drain(getContext())) {
-            notifyListeners("upiSmsReceived", item);
-        }
+    /** Tells the app to look in the queue. */
+    public void notifyQueued() {
+        notifyListeners("upiSmsReceived", new JSObject());
     }
 
     @PluginMethod
@@ -95,13 +88,17 @@ public class UpiSmsPlugin extends Plugin {
 
     @PluginMethod
     public void getPending(PluginCall call) {
-        JSArray messages = new JSArray();
-        for (JSObject item : UpiSmsQueue.drain(getContext())) {
-            messages.put(item);
-        }
         JSObject result = new JSObject();
-        result.put("messages", messages);
+        result.put("messages", UpiSmsQueue.all(getContext()));
         call.resolve(result);
+    }
+
+    /** The app has saved or dismissed this payment. */
+    @PluginMethod
+    public void finish(PluginCall call) {
+        String id = call.getString("id");
+        if (id != null) UpiSmsQueue.remove(getContext(), id);
+        call.resolve();
     }
 
     private String getSmsPermissionState() {

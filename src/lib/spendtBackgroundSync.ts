@@ -14,10 +14,6 @@ export async function syncNativeBackgroundSchedule(
       rulesJson: JSON.stringify(rules),
       applyMode: settings.recurringApplyMode ?? 'smart',
     });
-    await SpendtBackground.syncSmsSettings({
-      smsAutoImport: settings.smsAutoImport,
-      smsImportMode: settings.smsImportMode,
-    });
     if (
       !exactAlarmPrompted &&
       (settings.recurringApplyMode ?? 'smart') !== 'auto'
@@ -27,5 +23,21 @@ export async function syncNativeBackgroundSchedule(
     }
   } catch (error) {
     console.warn('[spendt-background] native sync failed', error);
+  }
+}
+
+/** Android reads messages while the app is closed, so it needs its own copy of the setting. */
+export async function syncNativeSmsSettings(
+  settings: Pick<AppSettings, 'smsAutoImport' | 'smsImportMode'>,
+): Promise<void> {
+  if (!isAndroid) return;
+  try {
+    const { SpendtBackground } = await import('../plugins/spendt-background');
+    await SpendtBackground.syncSmsSettings({
+      smsAutoImport: settings.smsAutoImport,
+      smsImportMode: settings.smsImportMode,
+    });
+  } catch (error) {
+    console.warn('[spendt-background] sms settings sync failed', error);
   }
 }

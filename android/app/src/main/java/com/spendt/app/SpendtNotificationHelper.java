@@ -8,13 +8,17 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 public final class SpendtNotificationHelper {
 
     public static final String CHANNEL_RECURRING = "recurring-payments";
     public static final String CHANNEL_UPI = "upi-sms";
     private static final int NOTIF_RECURRING_BASE = 70_000;
-    private static final int NOTIF_UPI = 71_000;
+    /** One notification per payment */
+    private static final int NOTIF_UPI_BASE = 100_000;
 
     private SpendtNotificationHelper() {}
 
@@ -37,7 +41,7 @@ public final class SpendtNotificationHelper {
             "UPI / bank SMS",
             NotificationManager.IMPORTANCE_HIGH
         );
-        upi.setDescription("Payment SMS detected — tap to review");
+        upi.setDescription("Payments added from your bank and UPI messages");
         upi.enableVibration(true);
         nm.createNotificationChannel(upi);
     }
@@ -66,7 +70,7 @@ public final class SpendtNotificationHelper {
         int id = NOTIF_RECURRING_BASE + (Math.abs(ruleId.hashCode()) % 8_000);
         String path = "/?recurringRule=" + Uri.encode(ruleId);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_RECURRING)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
@@ -77,24 +81,29 @@ public final class SpendtNotificationHelper {
         if (nm != null) nm.notify(id, builder.build());
     }
 
-    public static void showUpiSms(Context context, String sender, String bodyPreview) {
-        if (!SpendtPrefs.isSmsAutoImport(context)) return;
-        if ("auto".equals(SpendtPrefs.getSmsImportMode(context))) return;
-
+    /** Opens the transaction, so its name and category can be corrected. */
+    static void showPaymentAdded(Context context, String transactionId, PaymentSms payment) {
         ensureChannels(context);
-        String preview = bodyPreview.length() > 120 ? bodyPreview.substring(0, 117) + "…" : bodyPreview;
-        String title = "UPI / bank payment detected";
-        String text = (sender != null && !sender.isEmpty() ? sender + " — " : "") + preview;
+        DecimalFormat format = new DecimalFormat(payment.amount % 1 == 0 ? "#,##0" : "#,##0.00",
+            DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+        // Messages are only read when the amount is in rupees.
+        String title = "\u20B9" + format.format(payment.amount);
+        if (payment.name.isEmpty()) title += payment.income ? " received" : " spent";
+        else title += (payment.income ? " received from " : " paid to ") + payment.name;
+        String text = payment.name.isEmpty()
+            ? "Added to SpendIt. Tap to name it."
+            : "Added to SpendIt. Tap to change the details.";
 
+        int id = NOTIF_UPI_BASE + (transactionId.hashCode() & 0xffff);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_UPI)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.ic_launcher_background))
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(deepLink(context, "/add-expense", NOTIF_UPI));
+            .setContentIntent(WidgetLinks.open(context, "/transactions/" + transactionId));
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.notify(NOTIF_UPI, builder.build());
+        if (nm != null) nm.notify(id, builder.build());
     }
 }

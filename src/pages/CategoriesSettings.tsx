@@ -109,19 +109,6 @@ export default function CategoriesSettings() {
                     className="input-field"
                   />
                 </label>
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-fg text-[14px] font-medium">Rollover unused budget</span>
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5 accent-brand"
-                    checked={Boolean(editingCategory.rolloverEnabled)}
-                    onChange={(e) =>
-                      void dispatch(
-                        updateCategory({ ...editingCategory, rolloverEnabled: e.target.checked }),
-                      )
-                    }
-                  />
-                </label>
               </>
             ) : null}
 

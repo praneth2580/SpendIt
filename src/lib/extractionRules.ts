@@ -1,4 +1,4 @@
-import type { ExtractionRule, PendingUpiImport, PendingUpiImportAction } from '../store/types';
+import type { ExtractionRule } from '../store/types';
 
 type MatchInput = {
   sender: string;
@@ -48,67 +48,9 @@ export function findMatchingRule(
   return sorted.find((rule) => ruleMatchesInput(rule, input)) ?? null;
 }
 
-function applyNoteTemplate(template: string | undefined, merchant: string) {
+export function applyNoteTemplate(template: string | undefined, merchant: string) {
   if (!template?.trim()) return merchant;
   return template.trim().replaceAll('{merchant}', merchant);
-}
-
-export function buildImportAction(
-  input: MatchInput,
-  rules: ExtractionRule[],
-): PendingUpiImportAction {
-  const matched = findMatchingRule(input, rules);
-
-  const action: PendingUpiImportAction = {
-    merchant: input.merchant,
-    type: input.type,
-    promptCategory: input.type === 'expense',
-    promptAccount: true,
-    promptNote: true,
-  };
-
-  if (!matched) return action;
-
-  action.ruleId = matched.id;
-  action.ruleName = matched.name;
-
-  if (matched.categoryId) action.categoryId = matched.categoryId;
-  if (matched.accountId) action.accountId = matched.accountId;
-  action.merchant = applyNoteTemplate(matched.noteTemplate, input.merchant);
-  if (matched.transactionType !== 'any') {
-    action.type = matched.transactionType;
-  }
-
-  action.promptCategory = matched.promptCategory;
-  action.promptAccount = matched.promptAccount;
-  action.promptNote = matched.promptNote;
-
-  return action;
-}
-
-export function enrichPendingImport(
-  pending: Omit<PendingUpiImport, 'action'>,
-  rules: ExtractionRule[],
-): PendingUpiImport {
-  return {
-    ...pending,
-    action: buildImportAction(
-      {
-        sender: pending.sender,
-        body: pending.body,
-        merchant: pending.merchant,
-        type: pending.type,
-      },
-      rules,
-    ),
-  };
-}
-
-export function canAutoApplyImport(action: PendingUpiImportAction) {
-  if (action.promptCategory || action.promptAccount || action.promptNote) return false;
-  if (!action.accountId) return false;
-  if (action.type === 'expense' && !action.categoryId) return false;
-  return true;
 }
 
 export function describeRuleMatch(rule: ExtractionRule) {

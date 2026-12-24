@@ -1,6 +1,12 @@
 const EVENT = 'spendt:saved';
 
-export type SavedDetail = { id: string; message: string };
+export type SavedDetail = {
+  /** The transaction the message is about */
+  id: string;
+  message: string;
+  /** Instead of Undo, which deletes the transaction */
+  action?: { label: string; run: () => void };
+};
 
 export function announceSaved(detail: SavedDetail) {
   window.dispatchEvent(new CustomEvent<SavedDetail>(EVENT, { detail }));

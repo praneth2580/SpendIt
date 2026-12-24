@@ -11,6 +11,7 @@ import {
   upsertPerson,
 } from '../store/appSlice';
 import { findPersonByName } from '../lib/people';
+import { saveFile } from '../lib/saveFile';
 import { store } from '../store';
 import {
   buildPreviewFromNormalized,
@@ -25,16 +26,6 @@ import {
   readCsvFileAsText,
   type ImportSourceId,
 } from '../lib/importers';
-
-function downloadText(filename: string, content: string, mime = 'text/csv') {
-  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function CsvToolsSettings() {
   const dispatch = useAppDispatch();
@@ -80,12 +71,22 @@ export default function CsvToolsSettings() {
         : 'We’ll try Ivy Wallet, SpendIt, or Cashew from the CSV headers.'
       : getAdapter(source).hint;
 
-  const exportNow = () => {
+  const exportNow = async () => {
     const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    downloadText(`spendt-transactions-${ts}.csv`, exportTransactionsCsv(transactions, categories, accounts, people));
+    const files: Array<[string, string]> = [
+      ['transactions', exportTransactionsCsv(transactions, categories, accounts, people)],
+    ];
     if (includeCatalog) {
-      downloadText(`spendt-accounts-${ts}.csv`, exportAccountsCsv(accounts));
-      downloadText(`spendt-categories-${ts}.csv`, exportCategoriesCsv(categories));
+      files.push(['accounts', exportAccountsCsv(accounts)]);
+      files.push(['categories', exportCategoriesCsv(categories)]);
+    }
+    setError(null);
+    try {
+      for (const [name, content] of files) {
+        if (!(await saveFile(`spendit-${name}-${ts}.csv`, content, 'text/csv'))) return;
+      }
+    } catch {
+      setError('Could not save the file. Try another folder.');
     }
   };
 
@@ -222,7 +223,7 @@ export default function CsvToolsSettings() {
           />
         </label>
 
-        <Button className="mt-4" fullWidth onClick={exportNow}>
+        <Button className="mt-4" fullWidth onClick={() => void exportNow()}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
           Export CSV
         </Button>

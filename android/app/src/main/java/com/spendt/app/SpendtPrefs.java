@@ -16,6 +16,11 @@ public final class SpendtPrefs {
     private static final String KEY_BUDGET_LIMIT = "budget_limit";
     private static final String KEY_BUDGET_SPENT = "budget_spent";
     private static final String KEY_BUDGET_MONTH = "budget_month";
+    private static final String KEY_BUDGET_BILLS = "budget_bills";
+    private static final String KEY_BUDGET_NEXT_MONTH = "budget_next_month";
+    private static final String KEY_BUDGET_NEXT_LIMIT = "budget_next_limit";
+    private static final String KEY_BUDGET_NEXT_BILLS = "budget_next_bills";
+    private static final String KEY_BUDGET_ROLLOVER = "budget_rollover";
     private static final String KEY_BUDGET_SYMBOL = "budget_symbol";
 
     private SpendtPrefs() {}
@@ -64,13 +69,35 @@ public final class SpendtPrefs {
         return prefs(context).getLong(KEY_RECURRING_NOTIFIED_PREFIX + ruleId, 0L);
     }
 
-    public static void saveBudget(Context context, double limit, double spent, String month, String symbol) {
-        prefs(context).edit()
-            .putString(KEY_BUDGET_LIMIT, Double.toString(limit))
-            .putString(KEY_BUDGET_SPENT, Double.toString(spent))
-            .putString(KEY_BUDGET_MONTH, month)
-            .putString(KEY_BUDGET_SYMBOL, symbol)
-            .apply();
+    static void saveBudget(Context context, BudgetSnapshot.Saved budget, String symbol) {
+        write(prefs(context).edit(), budget).putString(KEY_BUDGET_SYMBOL, symbol).apply();
+    }
+
+    private static SharedPreferences.Editor write(SharedPreferences.Editor editor, BudgetSnapshot.Saved budget) {
+        return editor
+            .putString(KEY_BUDGET_MONTH, budget.month)
+            .putString(KEY_BUDGET_LIMIT, Double.toString(budget.limit))
+            .putString(KEY_BUDGET_SPENT, Double.toString(budget.spent))
+            .putString(KEY_BUDGET_BILLS, Double.toString(budget.bills))
+            .putString(KEY_BUDGET_NEXT_MONTH, budget.nextMonth)
+            .putString(KEY_BUDGET_NEXT_LIMIT, Double.toString(budget.nextLimit))
+            .putString(KEY_BUDGET_NEXT_BILLS, Double.toString(budget.nextBills))
+            .putBoolean(KEY_BUDGET_ROLLOVER, budget.rollover);
+    }
+
+    private static BudgetSnapshot.Saved readBudget(SharedPreferences prefs) {
+        BudgetSnapshot.Saved budget = new BudgetSnapshot.Saved();
+        String limit = prefs.getString(KEY_BUDGET_LIMIT, "0");
+        budget.month = prefs.getString(KEY_BUDGET_MONTH, "");
+        budget.limit = Double.parseDouble(limit);
+        budget.spent = Double.parseDouble(prefs.getString(KEY_BUDGET_SPENT, "0"));
+        budget.bills = Double.parseDouble(prefs.getString(KEY_BUDGET_BILLS, "0"));
+        budget.nextMonth = prefs.getString(KEY_BUDGET_NEXT_MONTH, "");
+        // Version 0.2 saved no next month; its limit was the same every month.
+        budget.nextLimit = Double.parseDouble(prefs.getString(KEY_BUDGET_NEXT_LIMIT, limit));
+        budget.nextBills = Double.parseDouble(prefs.getString(KEY_BUDGET_NEXT_BILLS, "0"));
+        budget.rollover = prefs.getBoolean(KEY_BUDGET_ROLLOVER, false);
+        return budget;
     }
 
     public static boolean hasBudget(Context context) {
@@ -78,13 +105,20 @@ public final class SpendtPrefs {
     }
 
     public static BudgetSnapshot getBudget(Context context, Calendar today) {
+        return BudgetSnapshot.forDay(readBudget(prefs(context)), today);
+    }
+
+    /** Keeps the widget right until the app opens and saves the payment. */
+    static void addSpent(Context context, double amount, Calendar now) {
+        if (!hasBudget(context)) return;
         SharedPreferences prefs = prefs(context);
-        return BudgetSnapshot.forDay(
-            Double.parseDouble(prefs.getString(KEY_BUDGET_LIMIT, "0")),
-            Double.parseDouble(prefs.getString(KEY_BUDGET_SPENT, "0")),
-            prefs.getString(KEY_BUDGET_MONTH, ""),
-            today
-        );
+        BudgetSnapshot.Saved budget = readBudget(prefs);
+        BudgetSnapshot today = BudgetSnapshot.forDay(budget, now);
+        budget.month = BudgetSnapshot.monthOf(now);
+        budget.limit = today.limit;
+        budget.spent = today.spent + amount;
+        budget.bills = today.bills;
+        write(prefs.edit(), budget).apply();
     }
 
     public static String getBudgetSymbol(Context context) {

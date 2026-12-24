@@ -3,6 +3,7 @@ import PageHeader from '../components/PageHeader';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import { isAndroid } from '../lib/capacitor';
+import { ensureRecurringNotificationPermission } from '../lib/recurringNotifications';
 import { getUpiSmsPermissionStatus, requestUpiSmsPermission } from '../lib/upiSms';
 import { updateSettings } from '../store/appSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
@@ -28,6 +29,8 @@ export default function SmsSettings() {
         const status = await requestUpiSmsPermission();
         setSmsPermission(status);
         if (status !== 'granted') return;
+        // Payments added while the app is closed are shown as notifications.
+        await ensureRecurringNotificationPermission();
       }
       await dispatch(updateSettings({ smsAutoImport: enabled }));
     } finally {
@@ -42,7 +45,7 @@ export default function SmsSettings() {
         {isAndroid ? (
           <div className="flex flex-col gap-4">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
-              <span className="text-fg text-[14px]">Auto-import from SMS</span>
+              <span className="text-fg text-[14px]">Add payments from messages</span>
               <input
                 type="checkbox"
                 className="h-5 w-5 accent-brand"
@@ -60,7 +63,7 @@ export default function SmsSettings() {
             ) : null}
 
             <div className="flex flex-col gap-2">
-              <span className="text-fg text-[14px] font-medium">When a payment SMS arrives</span>
+              <span className="text-fg text-[14px] font-medium">If the app is open</span>
               <select
                 value={settings.smsImportMode}
                 disabled={!settings.smsAutoImport}
@@ -73,9 +76,13 @@ export default function SmsSettings() {
                 }
                 className="input-field"
               >
-                <option value="confirm">Ask me to name it</option>
-                <option value="auto">Save automatically</option>
+                <option value="confirm">Ask me what it was for</option>
+                <option value="auto">Add it without asking</option>
               </select>
+              <p className="text-muted text-[14px]">
+                If the app is closed, the payment is added and you get a notification. Tap it to
+                change the name or category.
+              </p>
             </div>
           </div>
         ) : (

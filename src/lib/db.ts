@@ -21,6 +21,7 @@ import {
   DEFAULT_TRANSACTIONS,
 } from './seed';
 import type { PendingRecurringInstance } from '../store/types';
+import { withRollover } from './rollover';
 
 const MAX_SMS_DEDUPE_KEYS = 500;
 
@@ -148,6 +149,11 @@ async function ensureSeeded(db: IDBPDatabase<SpendtDB>) {
   if (hasBudgetsStore(db)) storeNames.push('budgets');
 
   const tx = db.transaction(storeNames, 'readwrite');
+  // Checked again inside the transaction, in case another load got here first.
+  if ((await tx.objectStore('meta').get('seed'))?.seeded) {
+    await tx.done;
+    return;
+  }
 
   for (const transaction of DEFAULT_TRANSACTIONS) {
     await tx.objectStore('transactions').put(transaction);
@@ -219,21 +225,26 @@ async function ensureBudgetsMigrated(
     if (!meta?.seeded) {
       await db.put('meta', { key: 'budgetsMigrated', seeded: true });
     }
-    return sortBudgets(existing);
+    // Budgets saved before rollover worked start counting now.
+    const started = existing.map((budget) =>
+      budget.rolloverEnabled && !budget.rolloverFrom ? withRollover(budget, undefined, []) : budget,
+    );
+    for (const budget of started) if (!existing.includes(budget)) await db.put('budgets', budget);
+    return sortBudgets(started);
   }
-
-  const meta = await db.get('meta', 'budgetsMigrated');
-  if (meta?.seeded) return [];
 
   const migrated = buildBudgetsFromLegacy({ settings, categories });
-  if (migrated.length > 0) {
-    const tx = db.transaction('budgets', 'readwrite');
-    for (const budget of migrated) {
-      await tx.store.put(budget);
-    }
+  // One transaction for checking and writing, so loading twice at once can't add them twice.
+  const tx = db.transaction(['budgets', 'meta'], 'readwrite');
+  const done = await tx.objectStore('meta').get('budgetsMigrated');
+  if (done?.seeded) {
+    const saved = await tx.objectStore('budgets').getAll();
     await tx.done;
+    return sortBudgets(saved);
   }
-  await db.put('meta', { key: 'budgetsMigrated', seeded: true });
+  for (const budget of migrated) await tx.objectStore('budgets').put(budget);
+  await tx.objectStore('meta').put({ key: 'budgetsMigrated', seeded: true });
+  await tx.done;
   return sortBudgets(migrated);
 }
 
@@ -523,7 +534,19 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
   };
 }
 
+/** Checked before anything is replaced, so a wrong file can't empty the app. */
+export function isValidBackup(value: unknown): value is SpendtBackupV1 {
+  const backup = value as Partial<SpendtBackupV1> | null;
+  const data = backup?.data as Record<string, unknown> | undefined;
+  if (backup?.schemaVersion !== 1 || !data || typeof data !== 'object') return false;
+  const listOfItems = (name: string) =>
+    Array.isArray(data[name]) &&
+    (data[name] as { id?: unknown }[]).every((item) => typeof item?.id === 'string');
+  return ['accounts', 'categories', 'transactions'].every(listOfItems);
+}
+
 export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void> {
+  if (!isValidBackup(backup)) throw new Error('This file isn’t a valid SpendIt backup.');
   const db = await getDb();
 
   const storeNames: Array<

@@ -30,42 +30,87 @@ export type Repeat = Pick<
   'merchant' | 'categoryId' | 'accountId' | 'personId' | 'paymentMethod'
 > & { amount: number };
 
+export type RepeatContext = {
+  /** Only names that contain this */
+  typed?: string;
+  /** What has been filled in so far. Entries that agree with it come first. */
+  amount?: number;
+  categoryId?: string;
+  personId?: string;
+  paymentMethod?: string;
+  ignoreNames?: string[];
+  now?: Date;
+  limit?: number;
+};
+
 const NEARBY_HOURS = 2;
+/** After this many days an entry counts half as much. */
+const HALF_LIFE_DAYS = 60;
+
+function amountFit(entered: number | undefined, past: number): number {
+  if (!entered) return 1;
+  const difference = Math.abs(past - entered) / Math.max(past, entered);
+  if (difference < 0.001) return 20;
+  if (difference <= 0.1) return 5;
+  if (difference <= 0.25) return 1.5;
+  return 0.3;
+}
+
+/** How well a past entry fits what is being entered now. */
+function fit(tx: Transaction, context: RepeatContext, now: Date): number {
+  const created = new Date(tx.createdAt);
+  const days = Math.max(0, (now.getTime() - created.getTime()) / 86_400_000);
+  const hours = Math.abs(created.getHours() - now.getHours());
+  let score = 0.5 ** (days / HALF_LIFE_DAYS);
+  if (Math.min(hours, 24 - hours) <= NEARBY_HOURS) score *= 2;
+  score *= amountFit(context.amount, Math.abs(tx.amount));
+  if (context.categoryId) score *= tx.categoryId === context.categoryId ? 8 : 0.1;
+  if (context.personId) score *= tx.personId === context.personId ? 3 : 0.5;
+  if (context.paymentMethod) score *= tx.paymentMethod === context.paymentMethod ? 1.5 : 0.8;
+  return score;
+}
 
 /**
- * Things entered before, most likely first: often used, and used around this time of day.
- * With `typed`, only names that contain it.
+ * Names entered before, best fit first: same amount, category and person, used often, recently
+ * and around this time of day. Each comes with the details of its best fitting entry.
  */
 export function getRepeats(
   transactions: Transaction[],
   type: 'expense' | 'income',
-  options: { typed?: string; ignoreNames?: string[]; now?: Date; limit?: number } = {},
+  context: RepeatContext = {},
 ): Repeat[] {
-  const { typed = '', ignoreNames = [], now = new Date(), limit = 6 } = options;
+  const { typed = '', ignoreNames = [], now = new Date(), limit = 6 } = context;
   const search = typed.trim().toLowerCase();
   const ignored = new Set(ignoreNames.map((name) => name.toLowerCase()));
-  const found = new Map<string, { repeat: Repeat; score: number }>();
+  const found = new Map<string, { best: Transaction; bestScore: number; score: number }>();
 
-  for (const tx of transactions.filter((t) => t.type === type).slice(0, RECENT)) {
+  for (const tx of transactions) {
+    if (tx.type !== type) continue;
     const key = tx.merchant.trim().toLowerCase();
     // Refunds belong to one purchase, so repeating them makes no sense.
     if (!key || ignored.has(key) || tx.refundLinks?.length) continue;
     if (search && (!key.includes(search) || key === search)) continue;
-    const hours = Math.abs(new Date(tx.createdAt).getHours() - now.getHours());
-    const score = Math.min(hours, 24 - hours) <= NEARBY_HOURS ? 2 : 1;
+    const score = fit(tx, context, now) * (search && key.startsWith(search) ? 3 : 1);
     const known = found.get(key);
-    if (known) known.score += score;
+    if (!known) found.set(key, { best: tx, bestScore: score, score });
     else {
-      const { merchant, categoryId, accountId, personId, paymentMethod } = tx;
-      found.set(key, {
-        repeat: { merchant, categoryId, accountId, personId, paymentMethod, amount: Math.abs(tx.amount) },
-        score,
-      });
+      known.score += score;
+      if (score > known.bestScore) {
+        known.best = tx;
+        known.bestScore = score;
+      }
     }
   }
 
   return [...found.values()]
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((entry) => entry.repeat);
+    .map(({ best }) => ({
+      merchant: best.merchant,
+      categoryId: best.categoryId,
+      accountId: best.accountId,
+      personId: best.personId,
+      paymentMethod: best.paymentMethod,
+      amount: Math.abs(best.amount),
+    }));
 }

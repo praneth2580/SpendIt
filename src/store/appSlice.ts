@@ -20,6 +20,7 @@ import {
   findMatchingTransaction,
   processRecurringRules,
 } from '../lib/recurring';
+import { withRollover } from '../lib/rollover';
 import {
   clearDatabase,
   deleteStoredBudget,
@@ -663,7 +664,7 @@ export const updateBudget = createAsyncThunk(
     let nextBudgets = state.app.budgets;
     const overall = findOverallMonthlyBudget(state.app.budgets);
     if (overall) {
-      const updated = { ...overall, amount };
+      const updated = withRollover({ ...overall, amount }, overall, state.app.transactions);
       await saveBudget(updated);
       nextBudgets = state.app.budgets.map((b) => (b.id === updated.id ? updated : b));
     }
@@ -697,7 +698,7 @@ export const upsertBudget = createAsyncThunk(
     const includeTypes =
       payload.includeTypes?.length ? payload.includeTypes : (['expense'] as const);
 
-    const nextBudget: Budget = {
+    const draft: Budget = {
       id: existing?.id ?? uuidv4(),
       name: payload.name.trim(),
       amount: Math.abs(payload.amount),
@@ -717,6 +718,7 @@ export const upsertBudget = createAsyncThunk(
       sortOrder: payload.sortOrder ?? existing?.sortOrder ?? state.app.budgets.length,
     };
 
+    const nextBudget = withRollover(draft, existing, state.app.transactions);
     await saveBudget(nextBudget);
 
     const nextBudgets = existing

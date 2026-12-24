@@ -17,7 +17,6 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('500');
   const [budgetEnabled, setBudgetEnabled] = useState(true);
-  const [rolloverEnabled, setRolloverEnabled] = useState(false);
   const [icon, setIcon] = useState<string>(CATEGORY_ICON_OPTIONS[0]);
   const [color, setColor] = useState<Category['color']>('primary');
   const [saving, setSaving] = useState(false);
@@ -35,7 +34,6 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
         name: trimmedName,
         budget: budgetEnabled ? parsedBudget : 0,
         budgetEnabled,
-        rolloverEnabled: budgetEnabled ? rolloverEnabled : false,
         icon,
         color,
       }),
@@ -47,7 +45,6 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
       setName('');
       setBudget('500');
       setBudgetEnabled(true);
-      setRolloverEnabled(false);
     }
   };
 
@@ -92,15 +89,6 @@ export default function CategoryForm({ onCreated, onCancel }: CategoryFormProps)
               className="input-field"
             />
           </div>
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <span className="text-fg text-[14px] font-medium">Rollover unused budget</span>
-            <input
-              type="checkbox"
-              className="h-5 w-5 accent-brand"
-              checked={rolloverEnabled}
-              onChange={(e) => setRolloverEnabled(e.target.checked)}
-            />
-          </label>
         </>
       ) : null}
 

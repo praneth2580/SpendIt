@@ -34,12 +34,13 @@ export default function SavedToast() {
           <button
             type="button"
             onClick={() => {
-              void dispatch(deleteTransaction(saved.id));
+              if (saved.action) saved.action.run();
+              else void dispatch(deleteTransaction(saved.id));
               setSaved(null);
             }}
             className="h-10 shrink-0 rounded-lg px-3 text-[15px] font-semibold underline underline-offset-4"
           >
-            Undo
+            {saved.action?.label ?? 'Undo'}
           </button>
         </div>
       ) : null}

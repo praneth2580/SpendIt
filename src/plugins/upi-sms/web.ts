@@ -13,4 +13,6 @@ export class UpiSmsWeb extends WebPlugin implements UpiSmsPlugin {
   async getPending(): Promise<{ messages: UpiSmsMessage[] }> {
     return { messages: [] };
   }
+
+  async finish(): Promise<void> {}
 }

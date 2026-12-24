@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getDailySpend, sumDays } from '../lib/aggregates';
 import { formatCurrency } from '../lib/format';
+import type { MonthPlan } from '../lib/monthPlan';
 import type { Budget, Transaction } from '../store/types';
 
 const W = 300;
@@ -9,22 +10,19 @@ const H = 90;
 
 type SpendingPaceProps = {
   transactions: Transaction[];
-  /** 0 when no monthly budget is set */
-  limit: number;
+  plan: MonthPlan;
   budget?: Budget;
   currency: string;
 };
 
 /** Answers "how much can I spend a day?" and shows spending against an even pace. */
-export default function SpendingPace({ transactions, limit, budget, currency }: SpendingPaceProps) {
+export default function SpendingPace({ transactions, plan, budget, currency }: SpendingPaceProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const now = new Date();
   const today = now.getDate();
   const days = getDailySpend(transactions, now, budget);
   const total = days.length;
-  const spent = sumDays(days);
-  const left = limit - spent;
-  const daysLeft = total - today + 1;
+  const { limit, spent, left, bills, free, carried, daysLeft, perDay } = plan;
   const money = (value: number) => formatCurrency(value, currency, { maximumFractionDigits: 0 });
   const dayName = (day: number) =>
     new Date(now.getFullYear(), now.getMonth(), day).toLocaleDateString('en-GB', {
@@ -62,12 +60,24 @@ export default function SpendingPace({ transactions, limit, budget, currency }: 
         <>
           <h2 className="text-[16px] text-white/80">You can spend</h2>
           <p className="text-[2.75rem] leading-[1.1] font-semibold tabular-nums">
-            {money(Math.floor(left / daysLeft))}
+            {money(perDay)}
             <span className="text-[1.25rem] font-medium text-white/80"> a day</span>
           </p>
           <p className="text-[16px] text-white/80 tabular-nums mt-1">
-            {money(left)} left for {daysLeft} {daysLeft === 1 ? 'day' : 'days'}
+            {free < 0
+              ? `Bills still due are ${money(-free)} more than you have left`
+              : `${money(free)} left for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`}
           </p>
+          {bills > 0 || carried > 0 ? (
+            <p className="text-[14px] text-white/70 tabular-nums mt-0.5">
+              {[
+                bills > 0 && `${money(bills)} set aside for bills`,
+                carried > 0 && `${money(carried)} carried over`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </p>
+          ) : null}
         </>
       ) : (
         <>

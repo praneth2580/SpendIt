@@ -14,6 +14,7 @@ import { findCategoryForNote, getRepeats, sortByUse, type Repeat } from '../lib/
 import { evaluateAmount, formatAmountValue, formatExpression, isCalculation } from '../lib/calc';
 import { announceSaved } from '../lib/savedToast';
 import { useAmountKeys } from '../hooks/useAmountKeys';
+import { findSmsTwin } from '../lib/duplicates';
 import AmountPad from '../components/AmountPad';
 import BottomSheet from '../components/BottomSheet';
 import { resolveRefundDrafts, type RefundLinkDraft } from '../lib/refunds';
@@ -29,6 +30,8 @@ import PersonPicker from '../components/PersonPicker';
 import RefundLinksEditor from '../components/RefundLinksEditor';
 import { personRoleLabel } from '../lib/people';
 import type { PaymentMethod, RefundKind } from '../store/types';
+import CategoryGrid from '../components/CategoryGrid';
+import NameSuggestions from '../components/NameSuggestions';
 import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import Button from '../components/ui/Button';
@@ -114,20 +117,25 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
   const selectedFromAccount = accounts.find((a) => a.id === activeFromAccountId);
   const selectedToAccount = accounts.find((a) => a.id === activeToAccountId);
 
-  const repeats = useMemo(
-    () =>
-      type === 'transfer'
-        ? []
-        : getRepeats(transactions, type, {
-            typed: note,
-            ignoreNames: ['Income', ...categories.map((c) => c.name)],
-          }),
-    [categories, note, transactions, type],
-  );
-
   const amountResult = evaluateAmount(amount);
   const resolvedNumericAmount = amountResult.ok ? amountResult.value : Number.NaN;
   const amountIsValid = Number.isFinite(resolvedNumericAmount) && resolvedNumericAmount > 0;
+
+  const enteredAmount = amountIsValid ? resolvedNumericAmount : undefined;
+  // Only a category the person picked; a suggested one would hide other names.
+  const pickedCategoryId = type === 'expense' && selectedCategoryId ? selectedCategoryId : undefined;
+  const repeats =
+    type === 'transfer'
+      ? []
+      : getRepeats(transactions, type, {
+          typed: note,
+          amount: enteredAmount,
+          categoryId: pickedCategoryId,
+          personId,
+          paymentMethod,
+          // Entries saved without a name are named after their category.
+          ignoreNames: ['Income', 'Expense', 'Payment from SMS', ...categories.map((c) => c.name)],
+        });
 
   const calculating = isCalculation(amount);
   const amountText = !calculating
@@ -257,6 +265,10 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
   const when = dateLocal ? new Date(dateLocal) : null;
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
+  const smsTwin =
+    enteredAmount && type !== 'transfer'
+      ? findSmsTwin(transactions, { type, amount: enteredAmount, date: when ?? new Date() })
+      : undefined;
   const whenLabel =
     !when || when.toDateString() === new Date().toDateString()
       ? 'Today'
@@ -295,12 +307,12 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
       aria-expanded={panel === id}
       onClick={() => toggle(id)}
       className={clsx(
-        'inline-flex h-10 max-w-[9rem] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-[14px] font-medium',
+        'inline-flex h-12 max-w-[9rem] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-[15px] font-medium',
         panel === id ? 'border-brand text-brand' : 'border-border',
         panel !== id && (isSet ? 'text-fg' : 'text-muted'),
       )}
     >
-      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+      <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
         {icon}
       </span>
       <span className="truncate">{label}</span>
@@ -311,13 +323,19 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
     <div
       ref={rootRef}
       tabIndex={-1}
-      className="flex max-h-[94dvh] flex-col outline-none"
+      className="flex max-h-[97dvh] flex-col outline-none"
       // Keep focus here, so Enter saves instead of pressing the last button again.
       onMouseDown={(event) => {
         if ((event.target as HTMLElement).closest('button')) event.preventDefault();
       }}
     >
-      <div className="flex items-center gap-1 px-4 pt-3">
+      <div
+        className={clsx(
+          'flex items-center gap-1 px-4 pt-3',
+          // Small phones: leave the room above the keyboard to the suggestions.
+          panel === 'name' && '[@media(max-height:420px)]:hidden',
+        )}
+      >
         <div
           className="flex flex-1 rounded-xl bg-[var(--input-bg)] p-1"
           role="group"
@@ -333,7 +351,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                 setPanel('pad');
               }}
               className={clsx(
-                'h-10 flex-1 rounded-lg text-[15px] font-semibold capitalize transition-colors',
+                'h-11 flex-1 rounded-lg text-[16px] font-semibold capitalize transition-colors',
                 type === t ? 'bg-surface text-fg shadow-card' : 'text-muted',
               )}
             >
@@ -345,7 +363,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted"
+          className="-mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted"
         >
           <span aria-hidden="true" className="material-symbols-outlined">
             close
@@ -353,38 +371,43 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          nameRef.current?.blur();
-          setPanel('pad');
-        }}
-        aria-label={`Amount ${currencySymbol}${amountText}`}
-        className="mx-4 mt-2 flex min-h-[3.25rem] items-baseline justify-between gap-3 text-left"
-      >
-        <span
-          className={clsx(
-            'whitespace-nowrap font-semibold tabular-nums leading-tight',
-            amountText.length > 10 ? 'text-[1.75rem]' : 'text-[2.5rem]',
-            amount ? 'text-fg' : 'text-subtle',
-          )}
+      <div className="mx-4 mt-2 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            nameRef.current?.blur();
+            setPanel('pad');
+          }}
+          aria-label={`Amount ${currencySymbol}${amountText}`}
+          className="flex min-h-[3.25rem] min-w-0 flex-1 flex-col justify-center text-left"
         >
-          <span className="mr-1 text-[0.6em] font-medium text-muted">{currencySymbol}</span>
-          <span className={clsx('rounded-lg', replaceNext && 'bg-brand-muted px-1')}>
-            {amountText}
-          </span>
-        </span>
-        <span className="min-w-0 truncate text-right text-[14px] text-muted tabular-nums">
-          {!amountResult.ok ? (
-            <span className="text-danger">{amountResult.error}</span>
-          ) : calculating ? (
-            formatExpression(amount)
+          {!amountResult.ok || calculating ? (
+            <span className="max-w-full truncate text-[14px] text-muted tabular-nums">
+              {amountResult.ok ? (
+                formatExpression(amount)
+              ) : (
+                <span className="text-danger">{amountResult.error}</span>
+              )}
+            </span>
           ) : null}
-        </span>
-      </button>
+          <span
+            className={clsx(
+              'whitespace-nowrap font-semibold tabular-nums leading-tight',
+              amountText.length > 10 ? 'text-[1.625rem]' : 'text-[2.5rem]',
+              amount ? 'text-fg' : 'text-subtle',
+            )}
+          >
+            <span className="mr-1 text-[0.6em] font-medium text-muted">{currencySymbol}</span>
+            <span className={clsx('rounded-lg', replaceNext && 'bg-brand-muted px-1')}>
+              {amountText}
+            </span>
+          </span>
+        </button>
+        {detail('date', 'calendar_today', whenLabel, true)}
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 pt-1">
-        {type !== 'transfer' && repeats.length > 0 ? (
+        {type !== 'transfer' && panel !== 'name' && repeats.length > 0 ? (
           <div
             role="group"
             aria-label="Add again"
@@ -395,7 +418,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                 key={repeat.merchant}
                 type="button"
                 onClick={() => applyRepeat(repeat)}
-                className="h-10 shrink-0 rounded-xl bg-brand-muted px-3 text-[14px] font-medium text-brand tabular-nums"
+                className="h-12 shrink-0 rounded-xl bg-brand-muted px-4 text-[15px] font-medium text-brand tabular-nums"
               >
                 {repeat.merchant}
                 {hasAmount ? null : (
@@ -427,7 +450,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
             enterKeyHint="done"
             autoComplete="off"
             aria-label="Name"
-            className="input-field !h-11 min-w-0 flex-1 !py-0"
+            className="input-field !h-12 min-w-0 flex-1 !py-0"
             placeholder={
               type === 'income' && refundDrafts.length > 0
                 ? defaultRefundNote
@@ -443,33 +466,21 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
             : null}
         </div>
 
+        {type !== 'transfer' && panel === 'name' && repeats.length > 0 ? (
+          <NameSuggestions repeats={repeats} hasAmount={hasAmount} onPick={applyRepeat} />
+        ) : null}
+
         {accounts.length === 0 ? (
           <p className="text-[15px] text-muted">Add an account in Settings first.</p>
         ) : null}
 
         {type === 'expense' && (panel === 'pad' || panel === 'name') ? (
-          <div role="group" aria-label="Category">
-            <PickerRail limit={5}>
-              {sortedCategories.map((c) => (
-                <PickerTile
-                  key={c.id}
-                  active={c.id === activeCategoryId}
-                  onClick={() => setSelectedCategoryId(c.id)}
-                  icon={c.icon}
-                  label={c.name}
-                  className="!h-10 !px-3 !text-[14px]"
-                />
-              ))}
-              <button
-                key="new"
-                type="button"
-                onClick={() => setShowCategorySheet(true)}
-                className="h-10 px-2 text-[14px] font-semibold text-brand"
-              >
-                New category
-              </button>
-            </PickerRail>
-          </div>
+          <CategoryGrid
+            categories={sortedCategories}
+            value={activeCategoryId}
+            onChange={setSelectedCategoryId}
+            onCreate={() => setShowCategorySheet(true)}
+          />
         ) : null}
 
         {type === 'transfer' ? (
@@ -479,28 +490,25 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
           </>
         ) : null}
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Details">
-          {detail('date', 'calendar_today', whenLabel, true)}
-          {type !== 'transfer' ? (
-            <>
-              {detail('person', 'person', person?.name ?? 'Person', Boolean(person))}
-              {detail(
-                'method',
-                'payments',
-                paymentMethodName(paymentMethod) ?? paymentRoleLabel(type),
-                Boolean(paymentMethod),
-              )}
-            </>
-          ) : null}
-          {type === 'income'
-            ? detail(
-                'refund',
-                'undo',
-                refundDrafts.length > 0 ? refundKindName(refundKind) : 'Refund',
-                refundDrafts.length > 0,
-              )
-            : null}
-        </div>
+        {type !== 'transfer' ? (
+          <div className="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Details">
+            {detail('person', 'person', person?.name ?? 'Person', Boolean(person))}
+            {detail(
+              'method',
+              'payments',
+              paymentMethodName(paymentMethod) ?? paymentRoleLabel(type),
+              Boolean(paymentMethod),
+            )}
+            {type === 'income'
+              ? detail(
+                  'refund',
+                  'undo',
+                  refundDrafts.length > 0 ? refundKindName(refundKind) : 'Refund',
+                  refundDrafts.length > 0,
+                )
+              : null}
+          </div>
+        ) : null}
 
         {panel === 'account' && type !== 'transfer'
           ? accountRail(type === 'income' ? 'Into' : 'From', activeAccountId, (id) => {
@@ -580,6 +588,12 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
             }}
           />
         ) : null}
+        {smsTwin ? (
+          <p role="status" className="pt-2 text-[14px] text-fg">
+            {formatCurrency(Math.abs(smsTwin.amount), settings.currency)}, {smsTwin.merchant} was
+            already added from a message.
+          </p>
+        ) : null}
         {failed ? (
           <p role="alert" className="pt-2 text-[14px] text-danger">
             That didn’t save. Check that the device has free storage, then try again.
@@ -588,7 +602,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
         <Button
           size="lg"
           fullWidth
-          className="mt-2"
+          className="mt-2 !h-14 short:!h-12 !text-[17px]"
           disabled={!canSave || saving}
           onClick={() => void save()}
         >

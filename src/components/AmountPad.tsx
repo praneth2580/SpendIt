@@ -43,9 +43,10 @@ export default function AmountPad({ value, hasAmount, press, onReplace }: Amount
 
   const keyClass = (strong?: boolean) =>
     clsx(
-      'flex h-12 short:h-11 items-center justify-center rounded-xl font-medium select-none touch-manipulation',
+      'flex h-14 short:h-12 items-center justify-center rounded-xl font-medium select-none touch-manipulation',
       'transition-transform active:scale-95 motion-reduce:transition-none',
-      strong ? 'bg-brand-muted text-brand text-[1.375rem]' : 'bg-[var(--input-bg)] text-fg text-[1.375rem]',
+      'text-[1.625rem]',
+      strong ? 'bg-brand-muted text-brand' : 'bg-[var(--input-bg)] text-fg',
     );
   const renderKey = ({ keys, label, spoken, icon, strong }: PadKey) => (
     <button
@@ -64,7 +65,7 @@ export default function AmountPad({ value, hasAmount, press, onReplace }: Amount
   );
 
   return (
-    <div role="group" aria-label="Number pad" className="flex flex-col gap-1.5">
+    <div role="group" aria-label="Number pad" className="flex flex-col gap-2">
       {expanded ? (
         <>
           <div className="flex items-center gap-1.5">
@@ -78,7 +79,7 @@ export default function AmountPad({ value, hasAmount, press, onReplace }: Amount
                 disabled={!hasAmount}
                 onClick={() => onReplace(toggleSplit(value, people))}
                 className={clsx(
-                  'h-10 w-12 rounded-xl text-[15px] font-semibold disabled:opacity-40',
+                  'h-12 w-14 rounded-xl text-[17px] font-semibold disabled:opacity-40',
                   split?.people === people ? 'bg-brand text-brand-fg' : 'bg-brand-muted text-brand',
                 )}
               >
@@ -86,12 +87,12 @@ export default function AmountPad({ value, hasAmount, press, onReplace }: Amount
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-5 gap-2">
             {EXTRA.map((key) => renderKey({ ...key, strong: true }))}
           </div>
         </>
       ) : null}
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-4 gap-2">
         {MAIN.map(renderKey)}
         <button
           type="button"

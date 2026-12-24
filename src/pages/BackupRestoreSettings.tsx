@@ -3,24 +3,34 @@ import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { exportFullDatabase, restoreFullDatabase, type SpendtBackupV1 } from '../lib/db';
+import {
+  backUpNow,
+  chooseBackupFolder,
+  saveBackupFile,
+  stopAutoBackup,
+  useBackupStatus,
+} from '../lib/backup';
+import { isAndroid } from '../lib/capacitor';
+import { isValidBackup, restoreFullDatabase } from '../lib/db';
 import { useAppDispatch } from '../store/hooks';
 import { hydrateApp } from '../store/appSlice';
 
-function downloadJson(filename: string, data: unknown) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+function dayAndTime(ms: number): string {
+  return new Date(ms).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export default function BackupRestoreSettings() {
   const dispatch = useAppDispatch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const backup = useBackupStatus();
 
   const [file, setFile] = useState<File | null>(null);
   const [fileText, setFileText] = useState<string>('');
@@ -29,25 +39,28 @@ export default function BackupRestoreSettings() {
   const parsed = useMemo(() => {
     if (!fileText) return null;
     try {
-      return JSON.parse(fileText) as SpendtBackupV1;
+      const value: unknown = JSON.parse(fileText);
+      return isValidBackup(value) ? value : null;
     } catch {
       return null;
     }
   }, [fileText]);
 
-  const doExport = async () => {
+  const run = async (task: () => Promise<unknown>, problem: string) => {
     setBusy(true);
-    setError(null);
+    setSaveError(null);
     try {
-      const snapshot = await exportFullDatabase();
-      const ts = snapshot.exportedAt.slice(0, 19).replace(/[:T]/g, '-');
-      downloadJson(`spendt-backup-${ts}.json`, snapshot);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Export failed.');
+      await task();
+    } catch {
+      setSaveError(problem);
     } finally {
       setBusy(false);
     }
   };
+  const saveFile = () =>
+    run(saveBackupFile, 'Could not save the file. Try another folder.');
+  const chooseFolder = () =>
+    run(chooseBackupFolder, 'SpendIt can’t save to that folder. Choose another one.');
 
   const pickFile = async (f: File | null) => {
     setFile(f);
@@ -66,9 +79,6 @@ export default function BackupRestoreSettings() {
     setBusy(true);
     setError(null);
     try {
-      if (parsed.schemaVersion !== 1) {
-        throw new Error('Unsupported backup format.');
-      }
       await restoreFullDatabase(parsed);
       await dispatch(hydrateApp()).unwrap();
       setShowConfirmRestore(false);
@@ -85,17 +95,81 @@ export default function BackupRestoreSettings() {
     <div className="flex flex-col gap-6">
       <PageHeader title="Backup and restore" back={{ to: '/settings', label: 'Back to settings' }} />
 
+      {isAndroid ? (
+        <Card>
+          <h2 className="text-h2 font-semibold text-fg mb-1">Automatic backup</h2>
+          {backup.folder ? (
+            <>
+              <p className="text-muted text-[15px] mb-4">
+                Saves to <span className="text-fg font-medium">{backup.folder}</span> when you open
+                the app, once a week. The last 8 backups are kept.
+              </p>
+              {backup.failed ? (
+                <p role="alert" className="text-danger text-[15px] mb-4">
+                  The last backup didn’t save. Choose the folder again.
+                </p>
+              ) : null}
+              <div className="flex flex-col gap-2">
+                <Button
+                  fullWidth
+                  disabled={busy}
+                  onClick={() =>
+                    void (backup.failed ? chooseFolder() : run(backUpNow, 'The backup didn’t save.'))
+                  }
+                >
+                  {backup.failed ? 'Choose folder' : 'Back up now'}
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" disabled={busy} onClick={() => void chooseFolder()}>
+                    Change folder
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void run(stopAutoBackup, 'Could not turn off backups.')}
+                  >
+                    Turn off
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-muted text-[15px] mb-4">
+                Choose a folder and SpendIt saves a copy there every week. Make a new folder if your
+                phone doesn’t allow the one you pick. The files aren’t locked, so choose somewhere
+                private.
+              </p>
+              <Button fullWidth disabled={busy} onClick={() => void chooseFolder()}>
+                Choose folder
+              </Button>
+            </>
+          )}
+        </Card>
+      ) : null}
+
       <Card>
-        <h2 className="text-h2 font-semibold text-fg mb-1">Backup</h2>
-        <p className="text-muted text-[14px] mb-4">
-          Saves everything in Spendt to one file you can restore later.
+        <h2 className="text-h2 font-semibold text-fg mb-1">
+          {isAndroid ? 'Save a copy' : 'Backup'}
+        </h2>
+        <p className="text-muted text-[15px] mb-4">
+          Saves everything in SpendIt to one file you can restore later, such as on a new phone.
         </p>
-        <Button fullWidth disabled={busy} onClick={() => void doExport()}>
+        <Button
+          fullWidth
+          variant={isAndroid ? 'secondary' : 'primary'}
+          disabled={busy}
+          onClick={() => void saveFile()}
+        >
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
           Save backup
         </Button>
-        {error ? <p className="text-danger text-[13px] mt-3">{error}</p> : null}
       </Card>
+
+      {saveError ? <p role="alert" className="text-danger text-[15px] px-1">{saveError}</p> : null}
+      {backup.lastAt ? (
+        <p className="text-muted text-[15px] px-1">Last backup: {dayAndTime(backup.lastAt)}</p>
+      ) : null}
 
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Restore</h2>
@@ -121,7 +195,8 @@ export default function BackupRestoreSettings() {
           <div className="mt-4 rounded-2xl border border-border bg-surface-2 p-4">
             <p className="text-fg font-semibold">Backup detected</p>
             <p className="text-muted text-[14px] mt-2">
-              Exported at <span className="text-fg">{parsed.exportedAt}</span>
+              Saved <span className="text-fg">{dayAndTime(Date.parse(parsed.exportedAt))}</span>, with{' '}
+              {parsed.data.transactions.length} transactions
             </p>
             <Button
               variant="danger"

@@ -3,49 +3,142 @@ package com.spendt.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import com.getcapacitor.JSObject;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+/**
+ * Payments read from messages, kept until the app confirms it has saved them. The app's data can
+ * only be written while it is running, so nothing may be dropped before that.
+ */
 public final class UpiSmsQueue {
     private static final String PREFS = "upi_sms_queue";
-    private static final String KEY = "messages";
+    private static final String KEY = "payments";
+    /** Payments of the last days, including saved ones, to recognise a second message about one. */
+    private static final String KEY_RECENT = "recent";
+    private static final int MAX_RECENT = 200;
+    /** Unread messages from before payments were read here */
+    private static final String OLD_KEY = "messages";
 
     private UpiSmsQueue() {}
 
-    public static void enqueue(Context context, JSObject message) {
-        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> existing = new HashSet<>(prefs.getStringSet(KEY, new HashSet<>()));
-        String encoded = message.toString();
-        if (existing.contains(encoded)) return;
-        existing.add(encoded);
-        prefs.edit().putStringSet(KEY, existing).apply();
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public static List<JSObject> drain(Context context) {
-        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> existing = prefs.getStringSet(KEY, new HashSet<>());
-        List<JSObject> result = new ArrayList<>();
-        if (existing == null || existing.isEmpty()) return result;
+    private static JSONArray read(SharedPreferences prefs, String key) {
+        try {
+            return new JSONArray(prefs.getString(key, "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
 
-        for (String encoded : existing) {
-            try {
-                JSONObject json = new JSONObject(encoded);
-                JSObject obj = new JSObject();
-                obj.put("sender", json.optString("sender", ""));
-                obj.put("body", json.optString("body", ""));
-                obj.put("timestamp", json.optLong("timestamp", System.currentTimeMillis()));
-                result.add(obj);
-            } catch (JSONException ignored) {
-                // skip malformed entries
+    /**
+     * @param askName the app was open, so it asks for the name instead of saving right away
+     * @return the id its transaction will have, or null if this payment is already known
+     */
+    static synchronized String add(
+        Context context, PaymentSms payment, String sender, String body, long timestamp, boolean askName
+    ) {
+        SharedPreferences prefs = prefs(context);
+        JSONArray queue = read(prefs, KEY);
+        String dedupeKey = PaymentSms.dedupeKey(sender, body, payment.amount, timestamp);
+
+        PaymentMatch match = new PaymentMatch(payment.amount, payment.income, sender, body, timestamp);
+        JSONArray recent = new JSONArray();
+        JSONArray known = read(prefs, KEY_RECENT);
+        for (int i = Math.max(0, known.length() - MAX_RECENT + 1); i < known.length(); i++) {
+            JSONObject seen = known.optJSONObject(i);
+            if (seen == null) continue;
+            long seenAt = seen.optLong("timestamp");
+            if (Math.abs(timestamp - seenAt) > PaymentMatch.REFERENCE_WINDOW_MS) continue;
+            PaymentMatch earlier = new PaymentMatch(
+                seen.optDouble("amount"), seen.optBoolean("income"),
+                seen.optString("sender"), seen.optString("body"), seenAt
+            );
+            if (match.samePayment(earlier)) {
+                addMissingName(prefs, queue, seen.optString("id"), payment.name);
+                return null;
             }
+            recent.put(seen);
         }
 
-        prefs.edit().remove(KEY).apply();
-        return result;
+        String id = "sms-" + UUID.randomUUID();
+        JSObject seen = new JSObject();
+        seen.put("id", id);
+        seen.put("amount", payment.amount);
+        seen.put("income", payment.income);
+        seen.put("sender", sender);
+        seen.put("body", body);
+        seen.put("timestamp", timestamp);
+        recent.put(seen);
+
+        JSObject item = new JSObject();
+        item.put("id", id);
+        item.put("amount", payment.amount);
+        item.put("type", payment.income ? "income" : "expense");
+        item.put("name", payment.name);
+        item.put("method", payment.method);
+        item.put("sender", sender);
+        item.put("body", body);
+        item.put("timestamp", timestamp);
+        item.put("dedupeKey", dedupeKey);
+        item.put("askName", askName);
+        queue.put(item);
+        // The process may end right after a message arrives.
+        prefs.edit().putString(KEY, queue.toString()).putString(KEY_RECENT, recent.toString()).commit();
+        return id;
+    }
+
+    /** The second message about a payment may say who was paid when the first one didn't. */
+    private static void addMissingName(SharedPreferences prefs, JSONArray queue, String id, String name) {
+        if (name.isEmpty()) return;
+        for (int i = 0; i < queue.length(); i++) {
+            JSONObject item = queue.optJSONObject(i);
+            if (item == null || !id.equals(item.optString("id")) || !item.optString("name").isEmpty()) continue;
+            try {
+                item.put("name", name);
+            } catch (JSONException ignored) {
+                return;
+            }
+            prefs.edit().putString(KEY, queue.toString()).commit();
+        }
+    }
+
+    static synchronized JSONArray all(Context context) {
+        SharedPreferences prefs = prefs(context);
+        Set<String> old = new HashSet<>(prefs.getStringSet(OLD_KEY, new HashSet<>()));
+        if (!old.isEmpty()) {
+            for (String encoded : old) {
+                try {
+                    JSONObject message = new JSONObject(encoded);
+                    String sender = message.optString("sender");
+                    String body = message.optString("body");
+                    PaymentSms payment = PaymentSms.parse(sender, body);
+                    if (payment != null) {
+                        add(context, payment, sender, body, message.optLong("timestamp"), false);
+                    }
+                } catch (JSONException ignored) {
+                    // skip malformed entries
+                }
+            }
+            prefs.edit().remove(OLD_KEY).commit();
+        }
+        return read(prefs, KEY);
+    }
+
+    static synchronized void remove(Context context, String id) {
+        SharedPreferences prefs = prefs(context);
+        JSONArray queue = read(prefs, KEY);
+        JSONArray rest = new JSONArray();
+        for (int i = 0; i < queue.length(); i++) {
+            JSONObject item = queue.optJSONObject(i);
+            if (item != null && !id.equals(item.optString("id"))) rest.put(item);
+        }
+        prefs.edit().putString(KEY, rest.toString()).commit();
     }
 }

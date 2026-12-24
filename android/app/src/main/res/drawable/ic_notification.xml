@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's S and dot. Android only uses the shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="340" android:viewportHeight="340">
+    <group android:translateX="-86" android:translateY="-86">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="54" android:strokeLineCap="round"
+            android:pathData="M284 126C275 124 266 123 256 123C202 123 162 151 162 191C162 235 204 246 256 256C308 266 350 280 350 324C350 364 310 390 256 390C214 390 180 372 164 340" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M320 172a34 34 0 1 0 68 0a34 34 0 1 0 -68 0" />
+    </group>
+</vector>

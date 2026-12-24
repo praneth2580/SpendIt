@@ -69,7 +69,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
     (transaction ? String(Math.abs(transaction.amount)) : '');
   const resolvedMerchant = merchant ?? transaction?.merchant ?? '';
   const resolvedCategoryId =
-    categoryId ?? transaction?.categoryId ?? categories[0]?.id ?? '';
+    categoryId ?? transaction?.categoryId ?? '';
   const resolvedAccountId =
     accountId ?? transaction?.accountId ?? accounts[0]?.id ?? '';
   const resolvedFromAccountId =

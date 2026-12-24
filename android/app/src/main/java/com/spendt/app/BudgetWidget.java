@@ -87,12 +87,14 @@ public class BudgetWidget extends AppWidgetProvider {
                 views,
                 context.getString(R.string.budget_today_title),
                 perDay(context, money(symbol, budget.perDay())),
-                context.getResources().getQuantityString(
-                    R.plurals.budget_left_for_days,
-                    budget.daysLeft,
-                    money(symbol, budget.left()),
-                    budget.daysLeft
-                )
+                budget.free() < 0
+                    ? context.getString(R.string.budget_bills_short, money(symbol, -budget.free()))
+                    : context.getResources().getQuantityString(
+                        budget.bills > 0 ? R.plurals.budget_left_after_bills : R.plurals.budget_left_for_days,
+                        budget.daysLeft,
+                        money(symbol, budget.free()),
+                        budget.daysLeft
+                    )
             );
         }
         return views;

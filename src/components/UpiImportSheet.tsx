@@ -1,228 +1,159 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import BottomSheet from './BottomSheet';
+import CategoryGrid from './CategoryGrid';
+import NameSuggestions from './NameSuggestions';
 import PickerTile, { PickerRail } from './PickerTile';
 import Button from './ui/Button';
 import { formatCurrency } from '../lib/format';
-import {
-  addTransaction,
-  clearPendingUpiImport,
-  markSmsProcessed,
-} from '../store/appSlice';
-import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { announcePayment, ignorePayment, savePayment } from '../lib/smsImport';
+import { findCategoryForNote, getRepeats, sortByUse } from '../lib/usage';
+import { useAppSelector } from '../store/hooks';
+import type { PendingUpiImport } from '../store/types';
 
+/** Asks what a payment was for when its message arrives while the app is open. */
 export default function UpiImportSheet() {
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const pending = useAppSelector((state) => state.app.pendingUpiImport);
-  const { settings, categories, accounts } = useAppSelector((state) => state.app);
-  const [note, setNote] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [accountId, setAccountId] = useState('');
+  const payment = useAppSelector((state) => state.app.pendingUpiImport);
+  return payment ? <PaymentSheet key={payment.id} payment={payment} /> : null;
+}
+
+function PaymentSheet({ payment }: { payment: PendingUpiImport }) {
+  const { settings, categories, accounts, transactions } = useAppSelector((state) => state.app);
+  const [name, setName] = useState(payment.name);
+  const [typing, setTyping] = useState(false);
+  const [pickedCategoryId, setPickedCategoryId] = useState(payment.categoryId);
+  const [accountId, setAccountId] = useState(payment.accountId);
   const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const action = pending?.action;
+  const expense = payment.type === 'expense';
+  const amount = formatCurrency(payment.amount, settings.currency);
+  const categoryId = pickedCategoryId ?? findCategoryForNote(name, transactions) ?? '';
+  const repeats = typing || !name
+    ? getRepeats(transactions, payment.type, {
+        typed: name,
+        amount: payment.amount,
+        categoryId: pickedCategoryId,
+        ignoreNames: ['Income', 'Expense', 'Payment from SMS', ...categories.map((c) => c.name)],
+        limit: 3,
+      })
+    : [];
 
-  useEffect(() => {
-    if (!pending || !action) return;
-    // Defer state updates to avoid "set-state-in-effect" lint.
-    void Promise.resolve().then(() => {
-      setNote(action.promptNote ? '' : action.merchant);
-      setCategoryId(
-        action.categoryId ?? (pending.type === 'expense' ? (categories[0]?.id ?? '') : ''),
-      );
-      setAccountId(action.accountId ?? accounts[0]?.id ?? '');
-    });
-  }, [pending, action, categories, accounts]);
-
-  if (!pending || !action) return null;
-
-  const showCategory =
-    pending.type === 'expense' && (action.promptCategory || !action.categoryId);
-  const showAccount = action.promptAccount || !action.accountId;
-  const showNote = action.promptNote;
-
-  const selectedCategory = categories.find((item) => item.id === categoryId);
-  const displayNote = (showNote ? note : action.merchant).trim() || action.merchant;
-
-  const dismiss = () => {
-    void dispatch(markSmsProcessed(pending.dedupeKey));
-    dispatch(clearPendingUpiImport());
-  };
-
-  const save = async () => {
-    const resolvedAccountId = accountId || action.accountId;
-    const resolvedCategoryId =
-      pending.type === 'expense' ? categoryId || action.categoryId : undefined;
-
-    if (!resolvedAccountId || (pending.type === 'expense' && !resolvedCategoryId)) {
-      navigate(
-        `/add-expense?amount=${pending.amount}&merchant=${encodeURIComponent(displayNote)}&type=${action.type}`,
-      );
-      dismiss();
-      return;
-    }
-
+  const run = async (action: () => Promise<void>) => {
+    if (saving) return;
     setSaving(true);
+    setFailed(false);
     try {
-      await dispatch(
-        addTransaction({
-          merchant: displayNote,
-          amount:
-            action.type === 'expense'
-              ? -Math.abs(pending.amount)
-              : Math.abs(pending.amount),
-          icon:
-            action.type === 'income'
-              ? 'arrow_downward'
-              : (selectedCategory?.icon ?? 'payments'),
-          iconColor: action.type === 'income' ? 'secondary' : 'white',
-          categoryId: resolvedCategoryId,
-          accountId: resolvedAccountId,
-          type: action.type,
-        }),
-      );
-      await dispatch(markSmsProcessed(pending.dedupeKey));
-      dispatch(clearPendingUpiImport());
-    } finally {
+      await action();
+    } catch {
       setSaving(false);
+      setFailed(true);
     }
   };
 
-  const editInForm = () => {
-    const params = new URLSearchParams({
-      amount: String(pending.amount),
-      merchant: displayNote,
-      type: action.type,
+  const save = () =>
+    run(async () => {
+      const details = { ...payment, name: name.trim(), categoryId: categoryId || undefined, accountId };
+      await savePayment(details);
+      announcePayment(details);
     });
-    if (categoryId) params.set('categoryId', categoryId);
-    if (accountId) params.set('accountId', accountId);
-    navigate(`/add-expense?${params.toString()}`);
-    dismiss();
-  };
-
-  const canSave =
-    Boolean(accountId || action.accountId) &&
-    (pending.type !== 'expense' || Boolean(categoryId || action.categoryId));
 
   return (
+    // Closing still saves it: the money was spent either way, and the message offers Undo.
     <BottomSheet
       open
-      title="UPI transaction detected"
-      onClose={dismiss}
-      maxWidthClassName="max-w-md"
+      title={expense ? `${amount} spent` : `${amount} received`}
+      onClose={() => void save()}
     >
-      <div className="px-4 pb-4 flex flex-col gap-4">
-        {action.ruleName ? (
-          <div className="rounded-xl bg-brand-muted border border-brand/25 px-3 py-2 text-[13px] text-brand">
-            Matched rule: <span className="font-semibold">{action.ruleName}</span>
+      <form
+        className="flex flex-col gap-4 px-4 pb-4 pt-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <label className="flex flex-col gap-2">
+          <span className="text-[15px] font-medium text-fg">
+            {expense ? 'What was it for?' : 'Who or what was it from?'}
+          </span>
+          <input
+            type="text"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setTyping(true);
+            }}
+            enterKeyHint="done"
+            autoComplete="off"
+            className="input-field !h-12 !py-0"
+            placeholder="Name"
+          />
+        </label>
+
+        {repeats.length > 0 ? (
+          <NameSuggestions
+            repeats={repeats}
+            hasAmount
+            onPick={(repeat) => {
+              setName(repeat.merchant);
+              setTyping(false);
+              if (categories.some((c) => c.id === repeat.categoryId)) {
+                setPickedCategoryId(repeat.categoryId);
+              }
+            }}
+          />
+        ) : null}
+
+        {expense ? (
+          <CategoryGrid
+            categories={sortByUse(categories, transactions, (tx) => tx.categoryId)}
+            value={categoryId}
+            onChange={setPickedCategoryId}
+          />
+        ) : null}
+
+        {accounts.length > 1 ? (
+          <div role="group" aria-label="Account">
+            <p className="section-label mb-2">{expense ? 'Paid from' : 'Received in'}</p>
+            <PickerRail>
+              {accounts.map((account) => (
+                <PickerTile
+                  key={account.id}
+                  active={account.id === accountId}
+                  onClick={() => setAccountId(account.id)}
+                  icon={account.icon}
+                  label={account.name}
+                />
+              ))}
+            </PickerRail>
           </div>
         ) : null}
 
-        <div className="rounded-2xl bg-surface-2 border border-border p-4">
-          <p className="text-muted text-[13px] uppercase tracking-wide">Amount</p>
-          <p className="text-display font-bold text-fg tabular-nums mt-1">
-            {formatCurrency(
-              action.type === 'expense' ? -pending.amount : pending.amount,
-              settings.currency,
-            )}
+        <details className="text-[14px] text-muted">
+          <summary className="flex min-h-11 cursor-pointer items-center">Show the message</summary>
+          <p className="break-words pb-1">{payment.body}</p>
+        </details>
+
+        {failed ? (
+          <p role="alert" className="text-[14px] text-danger">
+            That didn’t save. Check that the device has free storage, then try again.
           </p>
-          <p className="text-muted text-[14px] mt-2 capitalize">{action.type}</p>
-          {pending.sender ? (
-            <p className="text-subtle text-[13px] mt-2 truncate">From {pending.sender}</p>
-          ) : null}
-        </div>
-
-        {showAccount ? (
-          <div>
-            <p className="section-label mb-2">
-              Account
-              {action.promptAccount && action.accountId ? (
-                <span className="text-brand font-normal"> (confirm)</span>
-              ) : null}
-            </p>
-            {accounts.length === 0 ? (
-              <p className="text-muted text-[14px]">Add an account in Settings first.</p>
-            ) : (
-              <PickerRail>
-                {accounts.map((account) => (
-                  <PickerTile
-                    key={account.id}
-                    active={account.id === accountId}
-                    onClick={() => setAccountId(account.id)}
-                    icon={account.icon}
-                    label={account.name}
-                  />
-                ))}
-              </PickerRail>
-            )}
-          </div>
         ) : null}
 
-        {showCategory ? (
-          <div>
-            <p className="section-label mb-2">
-              Category
-              {action.promptCategory && action.categoryId ? (
-                <span className="text-brand font-normal"> (confirm)</span>
-              ) : null}
-            </p>
-            {categories.length === 0 ? (
-              <p className="text-muted text-[14px]">Add a category in Settings first.</p>
-            ) : (
-              <PickerRail>
-                {categories.map((category) => (
-                  <PickerTile
-                    key={category.id}
-                    active={category.id === categoryId}
-                    onClick={() => setCategoryId(category.id)}
-                    icon={category.icon}
-                    label={category.name}
-                  />
-                ))}
-              </PickerRail>
-            )}
-          </div>
-        ) : null}
-
-        {showNote ? (
-          <div className="flex flex-col gap-2">
-            <label htmlFor="upi-note" className="text-fg text-[14px] font-medium">
-              Name / note
-              {action.promptNote ? (
-                <span className="text-brand font-normal"> (required)</span>
-              ) : null}
-            </label>
-            <input
-              id="upi-note"
-              type="text"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder={action.merchant}
-              className="input-field"
-            />
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-surface-2 border border-border px-4 py-3">
-            <p className="text-subtle text-[13px]">Note</p>
-            <p className="text-fg text-[14px] mt-1">{action.merchant}</p>
-          </div>
-        )}
-
-        <p className="text-subtle text-[13px] line-clamp-3">{pending.body}</p>
-
-        <div className="flex flex-col gap-2">
-          <Button fullWidth disabled={saving || !canSave} onClick={() => void save()}>
-            Save transaction
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            size="lg"
+            className="shrink-0"
+            disabled={saving}
+            onClick={() => void run(() => ignorePayment(payment))}
+          >
+            Don’t add
           </Button>
-          <Button variant="secondary" fullWidth onClick={editInForm}>
-            Edit details
-          </Button>
-          <Button variant="ghost" fullWidth onClick={dismiss}>
-            Ignore
+          <Button type="submit" size="lg" fullWidth disabled={saving}>
+            Save
           </Button>
         </div>
-      </div>
+      </form>
     </BottomSheet>
   );
 }

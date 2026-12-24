@@ -46,13 +46,16 @@ public class SpendtBackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void syncBudgetWidget(PluginCall call) {
-        SpendtPrefs.saveBudget(
-            getContext(),
-            call.getData().optDouble("limit", 0),
-            call.getData().optDouble("spent", 0),
-            call.getString("month", ""),
-            call.getString("symbol", "")
-        );
+        BudgetSnapshot.Saved budget = new BudgetSnapshot.Saved();
+        budget.month = call.getString("month", "");
+        budget.limit = call.getData().optDouble("limit", 0);
+        budget.spent = call.getData().optDouble("spent", 0);
+        budget.bills = call.getData().optDouble("bills", 0);
+        budget.nextMonth = call.getString("nextMonth", "");
+        budget.nextLimit = call.getData().optDouble("nextLimit", budget.limit);
+        budget.nextBills = call.getData().optDouble("nextBills", 0);
+        budget.rollover = Boolean.TRUE.equals(call.getBoolean("rollover", false));
+        SpendtPrefs.saveBudget(getContext(), budget, call.getString("symbol", ""));
         BudgetWidget.refreshAll(getContext());
         call.resolve();
     }

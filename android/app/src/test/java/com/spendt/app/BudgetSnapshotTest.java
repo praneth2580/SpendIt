@@ -12,9 +12,47 @@ public class BudgetSnapshotTest {
         return new GregorianCalendar(year, month - 1, day, 9, 0);
     }
 
+    /** The next month has the same limit, without bills or rollover. */
+    private static BudgetSnapshot.Saved december(double limit, double spent) {
+        BudgetSnapshot.Saved saved = new BudgetSnapshot.Saved();
+        saved.month = "2026-12";
+        saved.limit = limit;
+        saved.spent = spent;
+        saved.nextMonth = "2027-01";
+        saved.nextLimit = limit;
+        return saved;
+    }
+
+    @Test
+    public void setsMoneyAsideForBills() {
+        BudgetSnapshot.Saved saved = december(30000, 22063);
+        saved.bills = 3000;
+        BudgetSnapshot b = BudgetSnapshot.forDay(saved, day(2026, 12, 24));
+        assertEquals(4937, b.free(), 0);
+        assertEquals(617, b.perDay());
+        saved.bills = 9000;
+        b = BudgetSnapshot.forDay(saved, day(2026, 12, 24));
+        assertEquals(0, b.perDay());
+        assertEquals(-1063, b.free(), 0);
+    }
+
+    @Test
+    public void newMonthCarriesLeftoverAndItsOwnBills() {
+        BudgetSnapshot.Saved saved = december(31000, 20000);
+        saved.bills = 1000;
+        saved.nextBills = 10000;
+        saved.rollover = true;
+        BudgetSnapshot b = BudgetSnapshot.forDay(saved, day(2027, 1, 1));
+        assertEquals(41000, b.limit, 0);
+        assertEquals(1000, b.perDay());
+        saved.spent = 50000;
+        assertEquals(31000, BudgetSnapshot.forDay(saved, day(2027, 1, 1)).limit, 0);
+        assertEquals(31000, BudgetSnapshot.forDay(saved, day(2027, 2, 1)).limit, 0);
+    }
+
     @Test
     public void sharesWhatIsLeftAcrossRemainingDays() {
-        BudgetSnapshot b = BudgetSnapshot.forDay(30000, 22063, "2026-12", day(2026, 12, 24));
+        BudgetSnapshot b = BudgetSnapshot.forDay(december(30000, 22063), day(2026, 12, 24));
         assertEquals(8, b.daysLeft);
         assertEquals(992, b.perDay());
         assertEquals(74, b.percentUsed());
@@ -22,23 +60,23 @@ public class BudgetSnapshotTest {
 
     @Test
     public void nextDayRaisesTheDailyAmount() {
-        assertEquals(1133, BudgetSnapshot.forDay(30000, 22063, "2026-12", day(2026, 12, 25)).perDay());
+        assertEquals(1133, BudgetSnapshot.forDay(december(30000, 22063), day(2026, 12, 25)).perDay());
     }
 
     @Test
     public void newMonthStartsFromZero() {
-        BudgetSnapshot b = BudgetSnapshot.forDay(31000, 22063, "2026-12", day(2027, 1, 1));
+        BudgetSnapshot b = BudgetSnapshot.forDay(december(31000, 22063), day(2027, 1, 1));
         assertEquals(1000, b.perDay());
         assertEquals(0, b.percentUsed());
     }
 
     @Test
     public void overBudgetAndNoBudget() {
-        BudgetSnapshot over = BudgetSnapshot.forDay(1000, 1500, "2026-12", day(2026, 12, 31));
+        BudgetSnapshot over = BudgetSnapshot.forDay(december(1000, 1500), day(2026, 12, 31));
         assertEquals(1, over.daysLeft);
         assertEquals(0, over.perDay());
         assertEquals(-500, over.left(), 0);
         assertEquals(100, over.percentUsed());
-        assertFalse(BudgetSnapshot.forDay(0, 1500, "2026-12", day(2026, 12, 31)).hasLimit());
+        assertFalse(BudgetSnapshot.forDay(december(0, 1500), day(2026, 12, 31)).hasLimit());
     }
 }

@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
-import com.getcapacitor.JSObject;
+import java.util.Calendar;
 
 public class UpiSmsReceiver extends BroadcastReceiver {
 
@@ -39,24 +39,26 @@ public class UpiSmsReceiver extends BroadcastReceiver {
 
         if (body.length() == 0) return;
 
-        long timestamp = System.currentTimeMillis();
-        JSObject payload = new JSObject();
-        payload.put("sender", sender);
-        payload.put("body", body.toString());
-        payload.put("timestamp", timestamp);
+        Context app = context.getApplicationContext();
+        if (!SpendtPrefs.isSmsAutoImport(app)) return;
 
-        Context appContext = context.getApplicationContext();
+        String text = body.toString();
+        PaymentSms payment = PaymentSms.parse(sender, text);
+        if (payment == null) return;
+
         UpiSmsPlugin plugin = UpiSmsPlugin.getInstance();
-        boolean appVisible = plugin != null && plugin.isInForeground();
+        boolean appOpen = plugin != null && plugin.isInForeground();
+        String id = UpiSmsQueue.add(app, payment, sender, text, System.currentTimeMillis(), appOpen);
+        if (id == null) return;
 
-        if (plugin != null) {
-            plugin.deliverSms(payload);
-        } else {
-            UpiSmsQueue.enqueue(appContext, payload);
+        if (appOpen) {
+            plugin.notifyQueued();
+            return;
         }
-
-        if (!appVisible) {
-            SpendtNotificationHelper.showUpiSms(appContext, sender, body.toString());
+        if (!payment.income) {
+            SpendtPrefs.addSpent(app, payment.amount, Calendar.getInstance());
+            BudgetWidget.refreshAll(app);
         }
+        SpendtNotificationHelper.showPaymentAdded(app, id, payment);
     }
 }

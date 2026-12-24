@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UpiSmsPlugin.class);
         registerPlugin(SpendtBackgroundPlugin.class);
+        registerPlugin(BackupPlugin.class);
         super.onCreate(savedInstanceState);
         RecurringAlarmScheduler.rescheduleAll(getApplicationContext());
     }

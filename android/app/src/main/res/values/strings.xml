@@ -21,6 +21,11 @@
     <string name="budget_preview_amount">₹850 a day</string>
     <string name="budget_preview_detail">₹10,200 left for 12 days</string>
     <string name="budget_add">Add expense</string>
+    <string name="budget_bills_short">%1$s short for bills</string>
+    <plurals name="budget_left_after_bills">
+        <item quantity="one">%1$s after bills, %2$d day</item>
+        <item quantity="other">%1$s after bills, %2$d days</item>
+    </plurals>
     <plurals name="budget_left_for_days">
         <item quantity="one">%1$s left for %2$d day</item>
         <item quantity="other">%1$s left for %2$d days</item>

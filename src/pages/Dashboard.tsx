@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import BackupNotice from '../components/BackupNotice';
 import BudgetBar from '../components/BudgetBar';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
@@ -8,6 +9,8 @@ import TransactionRow from '../components/TransactionRow';
 import Card from '../components/ui/Card';
 import { useTransactionRow } from '../hooks/useTransactionRow';
 import { computeBudgetSpent, findOverallMonthlyBudget } from '../lib/aggregates';
+import { getMonthPlan } from '../lib/monthPlan';
+import { getBudgetLimit } from '../lib/rollover';
 import { formatCurrency, getCurrentMonthLabel } from '../lib/format';
 import { daysBetween } from '../lib/recurring';
 import { useAppSelector } from '../store/hooks';
@@ -42,6 +45,7 @@ export default function Dashboard() {
   const money = (value: number) => formatCurrency(value, currency, { maximumFractionDigits: 0 });
 
   const overall = useMemo(() => findOverallMonthlyBudget(budgets), [budgets]);
+  const plan = getMonthPlan({ user, transactions, settings, budgets, recurringRules });
   const otherBudgets = budgets.filter((b) => b.active && b.id !== overall?.id).slice(0, 3);
   const upcoming = useMemo(() => {
     const until = new Date();
@@ -61,10 +65,11 @@ export default function Dashboard() {
         <div className="min-w-0 flex flex-col gap-6">
           <SpendingPace
             transactions={transactions}
-            limit={overall?.amount ?? user.monthlyBudget}
+            plan={plan}
             budget={overall}
             currency={currency}
           />
+          <BackupNotice />
 
           {otherBudgets.length > 0 ? (
             <section>
@@ -73,7 +78,8 @@ export default function Dashboard() {
                 <ul className="flex flex-col gap-4">
                   {otherBudgets.map((budget) => {
                     const spent = computeBudgetSpent(budget, transactions);
-                    const left = budget.amount - spent;
+                    const limit = getBudgetLimit(budget, transactions);
+                    const left = limit - spent;
                     return (
                       <li key={budget.id}>
                         <span className="flex items-baseline justify-between gap-3 mb-1.5">
@@ -82,11 +88,11 @@ export default function Dashboard() {
                           </span>
                           <span className="shrink-0 text-[15px] tabular-nums text-muted">
                             {left >= 0
-                              ? `${money(left)} left of ${money(budget.amount)}`
+                              ? `${money(left)} left of ${money(limit)}`
                               : `${money(-left)} over`}
                           </span>
                         </span>
-                        <BudgetBar spent={spent} limit={budget.amount} />
+                        <BudgetBar spent={spent} limit={limit} />
                       </li>
                     );
                   })}

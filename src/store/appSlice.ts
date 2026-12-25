@@ -43,6 +43,7 @@ import {
   saveTransactions,
 } from '../lib/db';
 import type {
+  Account,
   AppDataState,
   AppSettings,
   Budget,
@@ -687,6 +688,24 @@ export const addAccount = createAsyncThunk(
   },
 );
 
+export const updateAccount = createAsyncThunk(
+  'app/updateAccount',
+  async (account: Account, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const nextState = withDerivedState(
+      state.app.transactions,
+      state.app.categories,
+      state.app.accounts.map((a) => (a.id === account.id ? account : a)),
+      state.app.settings,
+      state.app.budgets,
+    );
+
+    await saveAccount(nextState.accounts.find((a) => a.id === account.id)!);
+
+    return nextState;
+  },
+);
+
 export const updateBudget = createAsyncThunk(
   'app/updateBudget',
   async (amount: number, { getState }) => {
@@ -1008,6 +1027,10 @@ const appSlice = createSlice({
       .addCase(addAccount.fulfilled, (state, action) => ({
         ...state,
         ...action.payload.nextState,
+      }))
+      .addCase(updateAccount.fulfilled, (state, action) => ({
+        ...state,
+        ...action.payload,
       }))
       .addCase(updateBudget.fulfilled, (state, action) => ({
         ...state,

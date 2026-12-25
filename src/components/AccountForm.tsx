@@ -1,26 +1,43 @@
 import { useState } from 'react';
 import clsx from 'clsx';
 import { useAppDispatch } from '../store/hooks';
-import { addAccount } from '../store/appSlice';
+import { addAccount, updateAccount } from '../store/appSlice';
 import type { Account } from '../store/types';
+import { BANKS, bankAccountName, getBank } from '../lib/banks';
 import { ACCOUNT_TYPE_OPTIONS, COLOR_OPTIONS } from '../lib/seed';
 import { categoryStyles } from '../lib/styles';
 import Button from './ui/Button';
 
 type AccountFormProps = {
+  /** Changes this account instead of making a new one */
+  account?: Account;
   onCreated?: (accountId: string) => void;
+  onSaved?: () => void;
   onCancel?: () => void;
 };
 
-export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
+export default function AccountForm({ account, onCreated, onSaved, onCancel }: AccountFormProps) {
   const dispatch = useAppDispatch();
-  const [name, setName] = useState('');
-  const [type, setType] = useState<Account['type']>('checking');
-  const [startingBalance, setStartingBalance] = useState('0');
-  const [color, setColor] = useState<Account['color']>('primary');
+  const [name, setName] = useState(account?.name ?? '');
+  const [type, setType] = useState<Account['type']>(account?.type ?? 'checking');
+  const [bankId, setBankId] = useState(account?.bankId ?? '');
+  const [startingBalance, setStartingBalance] = useState(String(account?.startingBalance ?? 0));
+  const [color, setColor] = useState<Account['color']>(account?.color ?? 'primary');
   const [saving, setSaving] = useState(false);
 
   const selectedType = ACCOUNT_TYPE_OPTIONS.find((option) => option.value === type);
+
+  /** Fills in the bank's name unless one was typed. */
+  const pickBank = (id: string) => {
+    const bank = getBank(id);
+    const before = getBank(bankId);
+    const nextType = bank?.card ? 'credit' : type === 'cash' ? 'savings' : type;
+    if (bank && (!name.trim() || (before && name === bankAccountName(before, type === 'credit')))) {
+      setName(bankAccountName(bank, nextType === 'credit'));
+    }
+    setBankId(id);
+    setType(nextType);
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -29,15 +46,21 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
     if (!trimmedName || !Number.isFinite(parsedBalance)) return;
 
     setSaving(true);
-    const result = await dispatch(
-      addAccount({
-        name: trimmedName,
-        type,
-        icon: selectedType?.icon ?? 'account_balance',
-        color,
-        startingBalance: parsedBalance,
-      }),
-    );
+    const details = {
+      name: trimmedName,
+      type,
+      icon: selectedType?.icon ?? 'account_balance',
+      color,
+      startingBalance: parsedBalance,
+      bankId: type === 'cash' ? undefined : bankId || undefined,
+    };
+    if (account) {
+      await dispatch(updateAccount({ ...account, ...details }));
+      setSaving(false);
+      onSaved?.();
+      return;
+    }
+    const result = await dispatch(addAccount(details));
     setSaving(false);
 
     if (addAccount.fulfilled.match(result)) {
@@ -45,6 +68,7 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
       setName('');
       setStartingBalance('0');
       setType('checking');
+      setBankId('');
     }
   };
 
@@ -62,6 +86,28 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
           className="input-field"
         />
       </div>
+
+      {type === 'cash' ? null : (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="account-bank" className="text-fg text-[14px] font-medium">
+            Bank
+          </label>
+          <select
+            id="account-bank"
+            value={bankId}
+            onChange={(event) => pickBank(event.target.value)}
+            className="input-field"
+          >
+            <option value="">None</option>
+            {BANKS.map((bank) => (
+              <option key={bank.id} value={bank.id}>
+                {bank.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-muted text-[13px]">Payment texts from this bank go to this account.</p>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <span className="text-fg text-[14px] font-medium">Type</span>
@@ -132,7 +178,7 @@ export default function AccountForm({ onCreated, onCancel }: AccountFormProps) {
           </Button>
         ) : null}
         <Button type="submit" fullWidth disabled={saving || !name.trim()}>
-          {saving ? 'Saving...' : 'Create account'}
+          {saving ? 'Saving...' : account ? 'Save' : 'Create account'}
         </Button>
       </div>
     </form>

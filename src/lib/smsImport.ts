@@ -1,6 +1,7 @@
 import type { CardDueMessage, MoveKind, UpiSmsMessage } from '../plugins/upi-sms';
 import { store } from '../store';
 import {
+  addAccount,
   addTransaction,
   clearPendingUpiImport,
   markSmsProcessed,
@@ -16,6 +17,7 @@ import type {
   PendingUpiImport,
   Transaction,
 } from '../store/types';
+import { bankAccountName, findBankBySender, findBankOfAccount } from './banks';
 import { payCardBill, putCardBill } from './cardBills';
 import { findAlreadyAdded, isFromSms } from './duplicates';
 import { applyNoteTemplate, findMatchingRule } from './extractionRules';
@@ -29,26 +31,43 @@ import { findCategoryForNote } from './usage';
 
 type SmsText = { sender: string; body: string };
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** "SBI savings" for a message from "AD-SBIINB" or one that mentions SBI. */
 function findByName({ sender, body }: SmsText, accounts: Account[]): Account | undefined {
+  const fromBank = findBankBySender(sender);
+  const ofBank = fromBank && accounts.find((a) => findBankOfAccount(a)?.id === fromBank.id);
+  if (ofBank) return ofBank;
+
   const from = sender.toLowerCase();
-  const words = body.toLowerCase().split(/[^a-z0-9]+/);
-  const names = accounts
-    .map((account) => {
-      const first = account.name.trim().toLowerCase().split(/\s+/)[0] ?? '';
-      return { account, first, at: words.indexOf(first) };
-    })
-    .filter(({ first }) => first.length >= 3);
+  const text = body.toLowerCase();
+  const names = accounts.map((account) => {
+    const raw = account.name.trim().toLowerCase().split(/\s+/)[0] ?? '';
+    const first = raw.length >= 3 ? raw : '';
+    const bank = findBankOfAccount(account);
+    const at = [
+      first ? text.search(new RegExp(`(?<![a-z0-9])${escapeRegExp(first)}(?![a-z0-9])`)) : -1,
+      bank ? text.search(bank.words) : -1,
+    ].filter((i) => i >= 0);
+    return { account, first, at: at.length > 0 ? Math.min(...at) : -1 };
+  });
   // "debited from SBI to HDFC": your own bank is named first.
   const mentioned = names.filter(({ at }) => at >= 0).sort((a, b) => a.at - b.at);
-  return (names.find(({ first }) => from.includes(first)) ?? mentioned[0])?.account;
+  return (names.find(({ first }) => first && from.includes(first)) ?? mentioned[0])?.account;
+}
+
+/** Debit card payments come off the bank account, so only a credit card counts. */
+function isCardMessage(message: SmsText): boolean {
+  return /credit card/i.test(message.body) || Boolean(findBankBySender(message.sender)?.card);
 }
 
 /** A bank's card and its savings account often start with the same name. */
 function findAccount(message: SmsText, accounts: Account[]): Account | undefined {
   const cards = accounts.filter((a) => a.type === 'credit');
   const others = accounts.filter((a) => a.type !== 'credit');
-  const [first, second] = /credit card/i.test(message.body) ? [cards, others] : [others, cards];
+  const [first, second] = isCardMessage(message) ? [cards, others] : [others, cards];
   return findByName(message, first) ?? findByName(message, second);
 }
 
@@ -57,6 +76,40 @@ function hasStartingAccount(rule: ExtractionRule): boolean {
   return DEFAULT_EXTRACTION_RULES.some(
     (preset) => preset.id === rule.id && preset.accountId === rule.accountId,
   );
+}
+
+/**
+ * A payment from a bank the app has no account for gets one, so it isn't put on Cash.
+ * A card payment gets the bank's card account. Skipped when a rule picks the account.
+ */
+async function addBankAccount(message: UpiSmsMessage) {
+  const bank = findBankBySender(message.sender);
+  if (!bank) return;
+  const { accounts, extractionRules } = store.getState().app;
+  const card = isCardMessage(message);
+  const has = accounts.some(
+    (a) => findBankOfAccount(a)?.id === bank.id && (a.type === 'credit') === card,
+  );
+  if (has) return;
+  const rule = findMatchingRule(
+    { sender: message.sender, body: message.body, merchant: message.name, type: message.type },
+    extractionRules,
+  );
+  if (rule?.accountId && !hasStartingAccount(rule) && accounts.some((a) => a.id === rule.accountId)) {
+    return;
+  }
+  await store
+    .dispatch(
+      addAccount({
+        name: bankAccountName(bank, card),
+        type: card ? 'credit' : 'savings',
+        icon: card ? 'credit_card' : 'account_balance',
+        color: 'primary',
+        startingBalance: 0,
+        bankId: bank.id,
+      }),
+    )
+    .unwrap();
 }
 
 /** Fills in what the message, the rules and earlier entries tell us. */
@@ -350,7 +403,8 @@ async function importQueued() {
       await importMove(message, message.kind);
       continue;
     }
-    const payment = guessDetails(message, app);
+    await addBankAccount(message);
+    const payment = guessDetails(message, store.getState().app);
     if (await matchExisting(payment)) continue;
     if (message.askName && app.settings.smsImportMode === 'confirm' && !payment.skipAsking) {
       // One question at a time. The others wait in the queue.

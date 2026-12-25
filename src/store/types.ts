@@ -114,6 +114,8 @@ export interface Account {
   color: 'primary' | 'secondary' | 'tertiary';
   startingBalance: number;
   balance: number;
+  /** One of BANKS (lib/banks.ts), so payment messages from it land here */
+  bankId?: string;
 }
 
 export type SmsImportMode = 'confirm' | 'auto';

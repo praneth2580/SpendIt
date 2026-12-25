@@ -18,6 +18,10 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Split categories** — put parts of one payment in other categories
 - **Payment method** — mark income and expenses as cash, UPI, bank transfer, card, cheque, or other, and filter by it
 - **Insights** — monthly income, net savings, spending vs. last month, top categories, budget usage
+- **Worth a look** — an end-of-month forecast, categories well above usual, and unusually big payments, on Home and Insights
+- **Monthly report** — any month's income, spending, savings rate, categories against last month and your usual, biggest expenses, top and new merchants, budget results and tags; saves as a PDF
+- **Trends** — money in and out, spending by category, and net worth over 6 or 12 months, plus the weekdays and times you spend most
+- **Year in review** — a calendar year's totals, most expensive month, top categories and merchants, biggest expense and days without spending; saves as a PDF
 - **Quick add** — fast expense/income/transfer entry; supports PWA shortcuts, share-target prefill, and deep links
 
 ### Budgets & organization
@@ -176,6 +180,9 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/goals` | Savings goals |
 | `/loans` | Loans and EMIs |
 | `/calendar` | Bill calendar and reminders |
+| `/reports` | Monthly report (`?month=yyyy-mm-dd`) |
+| `/reports/year/:year` | Year in review |
+| `/trends` | Trends and charts |
 
 ### Deep links (Quick Add)
 

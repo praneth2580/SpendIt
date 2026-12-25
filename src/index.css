@@ -166,3 +166,54 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Reports saved as PDF: light colours on white, without the app's navigation. */
+@media print {
+  :root,
+  .dark {
+    --bg-app: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-surface-2: #f4f7f5;
+    --bg-elevated: #ffffff;
+    --text-primary: #10231c;
+    --text-muted: #4f6158;
+    --text-subtle: #5d6c64;
+    --border-default: rgba(16, 35, 28, 0.14);
+    --border-strong: rgba(16, 35, 28, 0.3);
+    --brand: #0f5c43;
+    --brand-fg: #ffffff;
+    --brand-muted: rgba(15, 92, 67, 0.1);
+    --success: #0b7a4b;
+    --success-muted: rgba(11, 122, 75, 0.12);
+    --danger: #b8322a;
+    --danger-muted: rgba(184, 50, 42, 0.1);
+    --input-bg: #f0f4f1;
+    --shadow-card: none;
+  }
+
+  @page {
+    margin: 12mm;
+  }
+
+  body {
+    min-height: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .app-main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  header.fixed,
+  nav[aria-label='Main navigation'] {
+    display: none !important;
+  }
+
+  section,
+  figure,
+  li {
+    break-inside: avoid;
+  }
+}

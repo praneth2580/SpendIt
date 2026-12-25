@@ -13,6 +13,8 @@ import {
 import { dayOfMonth, getMonthEnd, getMonthLabel, getMonthStart } from '../lib/month';
 import { formatCurrency } from '../lib/format';
 import { summarizeTags } from '../lib/tags';
+import { toDay } from '../lib/loans';
+import SmartInsights from '../components/SmartInsights';
 import { useAppSelector } from '../store/hooks';
 
 const MONTHS_SHOWN = 6;
@@ -34,6 +36,8 @@ export default function StatsInsights() {
   const startsOnFirst = month.getDate() === 1;
   const name = (date: Date) => getMonthLabel(date, 'name');
   const tags = useMemo(() => summarizeTags(transactions), [transactions]);
+  // Early in the year, last year's review is the one worth reading.
+  const yearForReview = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
 
   // One spare month so the oldest bar still has something to compare with.
   const history = useMemo(() => {
@@ -71,6 +75,29 @@ export default function StatsInsights() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Insights" />
+
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Reports">
+        {[
+          { to: `/reports?month=${toDay(month)}`, icon: 'summarize', label: 'Report' },
+          { to: '/trends', icon: 'monitoring', label: 'Trends' },
+          {
+            to: `/reports/year/${yearForReview}`,
+            icon: 'celebration',
+            label: `${yearForReview} in review`,
+          },
+        ].map((link) => (
+          <Link
+            key={link.to}
+            to={link.to}
+            className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl bg-surface px-2 text-center text-[14px] font-medium text-fg hover:bg-surface-2"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[24px] text-brand">{link.icon}</span>
+            {link.label}
+          </Link>
+        ))}
+      </div>
+
+      {monthsAgo === 0 ? <SmartInsights /> : null}
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
         <Card padding="none" className="p-5">

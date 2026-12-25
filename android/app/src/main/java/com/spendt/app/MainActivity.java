@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackupPlugin.class);
         registerPlugin(GoogleDrivePlugin.class);
         registerPlugin(AppLockPlugin.class);
+        registerPlugin(PrintPlugin.class);
         super.onCreate(savedInstanceState);
         RecurringAlarmScheduler.rescheduleAll(getApplicationContext());
     }

@@ -4,6 +4,7 @@ import BackupNotice from '../components/BackupNotice';
 import BudgetBar from '../components/BudgetBar';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
+import SmartInsights from '../components/SmartInsights';
 import SpendingPace from '../components/SpendingPace';
 import TransactionRow from '../components/TransactionRow';
 import Card from '../components/ui/Card';
@@ -84,6 +85,7 @@ export default function Dashboard() {
             currency={currency}
           />
           <BackupNotice />
+          <SmartInsights compact />
 
           {otherBudgets.length > 0 ? (
             <section>

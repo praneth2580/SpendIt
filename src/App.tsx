@@ -20,6 +20,9 @@ import LockSettings from './pages/LockSettings';
 import Goals from './pages/Goals';
 import Loans from './pages/Loans';
 import BillCalendar from './pages/BillCalendar';
+import MonthlyReport from './pages/MonthlyReport';
+import Trends from './pages/Trends';
+import YearReview from './pages/YearReview';
 import AppLockScreen from './components/AppLockScreen';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
@@ -60,6 +63,9 @@ function AppRoutes() {
           <Route path="goals" element={<Goals />} />
           <Route path="loans" element={<Loans />} />
           <Route path="calendar" element={<BillCalendar />} />
+          <Route path="reports" element={<MonthlyReport />} />
+          <Route path="reports/year/:year" element={<YearReview />} />
+          <Route path="trends" element={<Trends />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

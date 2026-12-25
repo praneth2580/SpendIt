@@ -15,7 +15,7 @@ export default function TopAppBar() {
   return (
     <header className="hidden md:block fixed top-0 z-50 w-full border-b border-border bg-surface">
       <div className="mx-auto flex h-16 max-w-5xl items-center gap-6 px-8">
-        <NavLink to="/" aria-label="Spendt home">
+        <NavLink to="/" aria-label="SpendIt home">
           <Logo size="sm" />
         </NavLink>
         <nav className="flex flex-1 items-center gap-1" aria-label="Main navigation">

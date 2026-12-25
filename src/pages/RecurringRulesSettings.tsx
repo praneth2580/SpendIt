@@ -158,7 +158,7 @@ export default function RecurringRulesSettings() {
       {recurringRules.length === 0 ? (
         <Card className="text-center" padding="lg">
           <p className="text-fg font-semibold">Nothing recurring yet</p>
-          <p className="text-muted text-[14px] mt-2">Add rent, subscriptions or salary once and Spendt keeps track of when they’re due.</p>
+          <p className="text-muted text-[14px] mt-2">Add rent, subscriptions or salary once and SpendIt keeps track of when they’re due.</p>
           <Button className="mt-4" onClick={openCreate}>
             Add recurring
           </Button>

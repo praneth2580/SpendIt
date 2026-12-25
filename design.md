@@ -1,8 +1,8 @@
-# Design Document – Spendt (PWA Budget Manager)
+# Design Document – SpendIt (PWA Budget Manager)
 
 ## 1. Overview
 
-Spendt is a mobile-first Progressive Web App (PWA) for ultra-fast personal expense tracking.
+SpendIt is a mobile-first Progressive Web App (PWA) for ultra-fast personal expense tracking.
 
 It is designed for speed, automation, and minimal interaction, allowing users to log expenses in seconds or auto-fill entries via deep links (e.g., MacroDroid triggers).
 
@@ -14,7 +14,7 @@ All data is stored on the device in IndexedDB, so there is no backend. It runs a
 
 ### 2.1 Instant Over Feature-Rich
 
-Spendt prioritizes speed over complexity. Every interaction should feel immediate.
+SpendIt prioritizes speed over complexity. Every interaction should feel immediate.
 
 ### 2.2 Capture First, Organize Later
 
@@ -235,7 +235,7 @@ Account balances, category totals and the month summary are recalculated from tr
 
 ## 14. Experience Goal
 
-Spendt should feel like:
+SpendIt should feel like:
 
 * A reflex, not a task
 * Faster than opening your notes app

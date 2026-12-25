@@ -7,7 +7,7 @@ export type NormalizedImportTx = {
   id: string;
   createdAt: string;
   type: TransactionType;
-  /** Already signed the Spendt way (expense < 0, income > 0, transfer > 0). */
+  /** Already signed the SpendIt way (expense < 0, income > 0, transfer > 0). */
   amount: number;
   merchant: string;
   icon: string;

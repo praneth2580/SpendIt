@@ -7,7 +7,7 @@ import {
   useLockConfig,
   useLocked,
 } from '../lib/appLock';
-import { stopSync } from '../lib/sync';
+import { unlinkSyncFile } from '../lib/cloudSync';
 import { clearAppData } from '../store/appSlice';
 import { useAppDispatch } from '../store/hooks';
 import Logo from './Logo';
@@ -79,7 +79,7 @@ function LockScreen({ length, biometric }: { length: number; biometric: boolean 
   const startOver = async () => {
     setClearing(true);
     try {
-      await stopSync();
+      await unlinkSyncFile();
       await dispatch(clearAppData()).unwrap();
       turnOffLock();
     } finally {
@@ -116,8 +116,8 @@ function LockScreen({ length, biometric }: { length: number; biometric: boolean 
           <p className="text-[16px] font-semibold text-fg">Start over?</p>
           <p className="mt-1 text-[14px] text-muted">
             Without the PIN, the only way in is to delete everything on this device and turn the
-            lock off. If you used sync, connect Google Drive again afterwards to get your data
-            back. A backup file can also be restored.
+            lock off. Then join your sync file again, or restore a backup from Documents/SpendIt,
+            to get your data back.
           </p>
           <div className="mt-4 flex gap-2">
             <Button variant="secondary" fullWidth disabled={clearing} onClick={() => setForgot(false)}>

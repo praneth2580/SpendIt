@@ -13,9 +13,8 @@ export function useAutoBackup() {
     if (!hydrated || !isAndroid) return;
     const timer = window.setTimeout(() => void backUpIfDue(), DELAY_MS);
     const listener = import('@capacitor/app').then(({ App }) =>
-      App.addListener('appStateChange', ({ isActive }) => {
-        if (isActive) void backUpIfDue();
-      }),
+      // Also on leaving, so what was just added is saved before the app might be closed.
+      App.addListener('appStateChange', () => void backUpIfDue()),
     );
     return () => {
       window.clearTimeout(timer);

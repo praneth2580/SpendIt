@@ -2,8 +2,8 @@ import { Outlet } from 'react-router-dom';
 import { useRecurringBackground } from '../hooks/useRecurringBackground';
 import { useAutoBackup } from '../hooks/useAutoBackup';
 import { useBudgetWidget } from '../hooks/useBudgetWidget';
-import { useDriveSync } from '../hooks/useDriveSync';
 import { useBillReminders } from '../hooks/useBillReminders';
+import { useCloudSync } from '../hooks/useCloudSync';
 import { useUpiSmsListener } from '../hooks/useUpiSmsListener';
 import TopAppBar from './TopAppBar';
 import BottomNavBar from './BottomNavBar';
@@ -17,8 +17,8 @@ export default function Layout() {
   useRecurringBackground();
   useBudgetWidget();
   useAutoBackup();
-  useDriveSync();
   useBillReminders();
+  useCloudSync();
 
   return (
     <div className="relative min-h-screen bg-app text-fg">

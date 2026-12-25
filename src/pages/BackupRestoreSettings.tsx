@@ -1,19 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import RestoreBackup from '../components/RestoreBackup';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
-import ConfirmDialog from '../components/ConfirmDialog';
 import {
   backUpNow,
   chooseBackupFolder,
+  DOCUMENTS_FOLDER,
+  isAutoBackupOn,
+  LATEST_FILE,
   saveBackupFile,
   stopAutoBackup,
+  turnOnAutoBackup,
   useBackupStatus,
+  useDocumentsFolder,
 } from '../lib/backup';
 import { isAndroid } from '../lib/capacitor';
-import { isValidBackup, restoreFullDatabase } from '../lib/db';
-import { useAppDispatch } from '../store/hooks';
-import { hydrateApp } from '../store/appSlice';
 
 function dayAndTime(ms: number): string {
   return new Date(ms).toLocaleString('en-GB', {
@@ -26,25 +28,11 @@ function dayAndTime(ms: number): string {
 }
 
 export default function BackupRestoreSettings() {
-  const dispatch = useAppDispatch();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const backup = useBackupStatus();
-
-  const [file, setFile] = useState<File | null>(null);
-  const [fileText, setFileText] = useState<string>('');
-  const [showConfirmRestore, setShowConfirmRestore] = useState(false);
-
-  const parsed = useMemo(() => {
-    if (!fileText) return null;
-    try {
-      const value: unknown = JSON.parse(fileText);
-      return isValidBackup(value) ? value : null;
-    } catch {
-      return null;
-    }
-  }, [fileText]);
+  const autoOn = isAutoBackupOn(backup);
+  const where = backup.folder ?? DOCUMENTS_FOLDER;
 
   const run = async (task: () => Promise<unknown>, problem: string) => {
     setBusy(true);
@@ -57,39 +45,8 @@ export default function BackupRestoreSettings() {
       setBusy(false);
     }
   };
-  const saveFile = () =>
-    run(saveBackupFile, 'Could not save the file. Try another folder.');
   const chooseFolder = () =>
     run(chooseBackupFolder, 'SpendIt can’t save to that folder. Choose another one.');
-
-  const pickFile = async (f: File | null) => {
-    setFile(f);
-    setError(null);
-    setFileText('');
-    if (!f) return;
-    try {
-      setFileText(await f.text());
-    } catch {
-      setError('Could not read file.');
-    }
-  };
-
-  const doRestore = async () => {
-    if (!parsed) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await restoreFullDatabase(parsed);
-      await dispatch(hydrateApp()).unwrap();
-      setShowConfirmRestore(false);
-      setFile(null);
-      setFileText('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Restore failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -98,31 +55,52 @@ export default function BackupRestoreSettings() {
       {isAndroid ? (
         <Card>
           <h2 className="text-h2 font-semibold text-fg mb-1">Automatic backup</h2>
-          {backup.folder ? (
+          {autoOn ? (
             <>
               <p className="text-muted text-[15px] mb-4">
-                Saves to <span className="text-fg font-medium">{backup.folder}</span> when you open
-                the app, once a week. The last 8 backups are kept.
+                SpendIt saves everything to <span className="text-fg font-medium">{where}</span>:{' '}
+                <span className="text-fg font-medium">{LATEST_FILE}</span> is updated within an hour of
+                any change, and a dated copy is added each day, keeping the last 10. The files{' '}
+                <span className="text-fg font-medium">stay on your phone even if you uninstall
+                SpendIt</span>, so you can restore them after installing it again.
               </p>
-              {backup.failed ? (
+              {backup.needsPermission ? (
                 <p role="alert" className="text-danger text-[15px] mb-4">
-                  The last backup didn’t save. Choose the folder again.
+                  Your phone needs you to allow SpendIt to save files before backups can start.
+                </p>
+              ) : backup.failed ? (
+                <p role="alert" className="text-danger text-[15px] mb-4">
+                  The last backup didn’t save.{backup.folder ? ' Choose the folder again.' : ' Try again.'}
                 </p>
               ) : null}
               <div className="flex flex-col gap-2">
-                <Button
-                  fullWidth
-                  disabled={busy}
-                  onClick={() =>
-                    void (backup.failed ? chooseFolder() : run(backUpNow, 'The backup didn’t save.'))
-                  }
-                >
-                  {backup.failed ? 'Choose folder' : 'Back up now'}
-                </Button>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="secondary" disabled={busy} onClick={() => void chooseFolder()}>
-                    Change folder
+                {backup.needsPermission ? (
+                  <Button fullWidth disabled={busy} onClick={() => void run(turnOnAutoBackup, 'Backups couldn’t start.')}>
+                    Allow saving files
                   </Button>
+                ) : backup.failed && backup.folder ? (
+                  <Button fullWidth disabled={busy} onClick={() => void chooseFolder()}>
+                    Choose folder
+                  </Button>
+                ) : (
+                  <Button fullWidth disabled={busy} onClick={() => void run(backUpNow, 'The backup didn’t save.')}>
+                    {busy ? 'Backing up…' : 'Back up now'}
+                  </Button>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  {backup.folder ? (
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void run(useDocumentsFolder, 'Could not switch folders.')}
+                    >
+                      Use {DOCUMENTS_FOLDER}
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" disabled={busy} onClick={() => void chooseFolder()}>
+                      Use another folder
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     disabled={busy}
@@ -132,103 +110,69 @@ export default function BackupRestoreSettings() {
                   </Button>
                 </div>
               </div>
+              <p className="text-muted text-[13px] mt-3">
+                The files aren’t locked: apps allowed to read your files can open them.
+              </p>
             </>
           ) : (
             <>
               <p className="text-muted text-[15px] mb-4">
-                Choose a folder and SpendIt saves a copy there every week. Make a new folder if your
-                phone doesn’t allow the one you pick. The files aren’t locked, so choose somewhere
-                private.
+                Off. Turn it on and SpendIt keeps copies in {DOCUMENTS_FOLDER}, which stay on the phone
+                even if the app is uninstalled.
               </p>
-              <Button fullWidth disabled={busy} onClick={() => void chooseFolder()}>
-                Choose folder
+              <Button fullWidth disabled={busy} onClick={() => void run(turnOnAutoBackup, 'Backups couldn’t start.')}>
+                Turn on
               </Button>
             </>
           )}
         </Card>
       ) : null}
 
+      {isAndroid ? (
+        <Card>
+          <h2 className="text-h2 font-semibold text-fg mb-1">Keep a copy in Google Drive</h2>
+          <p className="text-muted text-[15px] mb-4">
+            Backups on the phone are lost with the phone. Turn on Sync and your data is also kept
+            in a file in your Google Drive, ready for a new phone.
+          </p>
+          <Button fullWidth variant="secondary" to="/settings/sync">
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">cloud_sync</span>
+            Set up sync
+          </Button>
+        </Card>
+      ) : null}
+
       <Card>
-        <h2 className="text-h2 font-semibold text-fg mb-1">
-          {isAndroid ? 'Save a copy' : 'Backup'}
-        </h2>
+        <h2 className="text-h2 font-semibold text-fg mb-1">Save a backup file</h2>
         <p className="text-muted text-[15px] mb-4">
-          Saves everything in SpendIt to one file you can restore later, such as on a new phone.
+          Everything in SpendIt in one file: transactions, accounts, categories, budgets, people,
+          goals, loans, recurring payments, rules, settings and receipt photos. Keep it somewhere
+          safe, such as your Drive or email, or use it to move to a new phone.
         </p>
         <Button
           fullWidth
           variant={isAndroid ? 'secondary' : 'primary'}
           disabled={busy}
-          onClick={() => void saveFile()}
+          onClick={() => void run(saveBackupFile, 'Could not save the file. Try another folder.')}
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
-          Save backup
+          Save backup file
         </Button>
       </Card>
 
       {saveError ? <p role="alert" className="text-danger text-[15px] px-1">{saveError}</p> : null}
       {backup.lastAt ? (
-        <p className="text-muted text-[15px] px-1">Last backup: {dayAndTime(backup.lastAt)}</p>
+        <p className="text-muted text-[15px] px-1 -mt-3">Last backup: {dayAndTime(backup.lastAt)}</p>
       ) : null}
 
       <Card>
         <h2 className="text-h2 font-semibold text-fg mb-1">Restore</h2>
         <p className="text-muted text-[14px] mb-4">
-          Restoring will <span className="text-fg font-semibold">replace everything</span> in your
-          local database on this device.
+          Pick a backup file{isAndroid ? `; the picker starts in ${DOCUMENTS_FOLDER}` : ''}. Restoring{' '}
+          <span className="text-fg font-semibold">replaces everything</span> on this device.
         </p>
-
-        <input
-          type="file"
-          accept=".json,application/json"
-          onChange={(e) => void pickFile(e.target.files?.[0] ?? null)}
-          className="block w-full text-[14px] text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-border file:bg-surface-2 file:text-fg file:font-medium hover:file:bg-elevated"
-        />
-
-        {file ? (
-          <p className="text-subtle text-[13px] mt-2">
-            Selected: <span className="text-fg">{file.name}</span>
-          </p>
-        ) : null}
-
-        {parsed ? (
-          <div className="mt-4 rounded-2xl border border-border bg-surface-2 p-4">
-            <p className="text-fg font-semibold">Backup detected</p>
-            <p className="text-muted text-[14px] mt-2">
-              Saved <span className="text-fg">{dayAndTime(Date.parse(parsed.exportedAt))}</span>, with{' '}
-              {parsed.data.transactions.length} transactions
-            </p>
-            <Button
-              variant="danger"
-              className="mt-4"
-              fullWidth
-              disabled={busy}
-              onClick={() => setShowConfirmRestore(true)}
-            >
-              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">restore</span>
-              Restore (replace all)
-            </Button>
-          </div>
-        ) : fileText ? (
-          <p className="text-danger text-[13px] mt-3">This file isn’t a valid SpendIt backup.</p>
-        ) : null}
-
-        {error ? <p className="text-danger text-[13px] mt-3">{error}</p> : null}
+        <RestoreBackup variant="secondary" />
       </Card>
-
-      <ConfirmDialog
-        open={showConfirmRestore}
-        title="Restore backup and replace all data?"
-        description="This will wipe your current local database and replace it with the backup contents. This cannot be undone."
-        confirmLabel="Restore"
-        cancelLabel="Cancel"
-        loading={busy}
-        onConfirm={() => void doRestore()}
-        onClose={() => {
-          if (!busy) setShowConfirmRestore(false);
-        }}
-      />
     </div>
   );
 }
-

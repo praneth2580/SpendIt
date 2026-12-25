@@ -27,9 +27,10 @@ import { setMonthStartDay } from './month';
 import { withRollover } from './rollover';
 
 const MAX_SMS_DEDUPE_KEYS = 500;
-const SYNC_BASE_KEY = 'syncBase';
+/** Meta record with when each record last changed on this phone, for sync */
+const SYNC_CLOCK_KEY = 'syncClock';
 
-/** A photo of a receipt. Kept on this device and in backups, but not synced. */
+/** A photo of a receipt. Kept on this device and in backups. */
 export interface Receipt {
   id: string;
   transactionId: string;
@@ -75,10 +76,8 @@ interface SpendtDB extends DBSchema {
       key: string;
       seeded?: boolean;
       keys?: string[];
-      /** syncBase: what each synced record looked like after the last sync */
-      hashes?: Record<string, string>;
-      /** syncBase: this device's data replaces what is in sync, e.g. after a restore */
-      overwrite?: boolean;
+      /** syncClock: when each record last changed, for sync (lib/cloudSync) */
+      clock?: unknown;
     };
   };
   extractionRules: {
@@ -686,8 +685,8 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
           dataUrl: await blobToDataUrl(data),
         })),
       ),
-      // Belongs to this device's sync, not to the data.
-      meta: meta.filter((m) => m.key !== SYNC_BASE_KEY),
+      // Belongs to this phone's sync, not to the data.
+      meta: meta.filter((m) => m.key !== SYNC_CLOCK_KEY),
     },
   };
 }
@@ -788,11 +787,9 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
   }
 
   for (const m of data.meta ?? []) {
-    if (m.key !== SYNC_BASE_KEY) await tx.objectStore('meta').put(m);
+    if (m.key !== SYNC_CLOCK_KEY) await tx.objectStore('meta').put(m);
   }
 
-  // The restored data is what this person wants, so sync sends it instead of merging it away.
-  await tx.objectStore('meta').put({ key: SYNC_BASE_KEY, overwrite: true });
 
   if (!(data.meta ?? []).some((m) => m.key === 'seed')) {
     await tx.objectStore('meta').put({ key: 'seed', seeded: true });
@@ -848,8 +845,7 @@ export async function persistRecurringProcessResult(
   };
 }
 
-
-/** Stores that sync between devices. Settings has one record, "app". */
+/** Stores that sync between phones. Settings has one record, "app". Receipt photos don't sync. */
 const SYNC_STORES = [
   'transactions',
   'categories',
@@ -926,21 +922,19 @@ export async function applySyncChanges(put: Record<string, unknown>, remove: str
   await tx.done;
 }
 
-export type SyncBase = { hashes?: Record<string, string>; overwrite?: boolean };
 
-export async function loadSyncBase(): Promise<SyncBase> {
+export async function loadSyncClock(): Promise<unknown> {
   const db = await getDb();
-  const record = await db.get('meta', SYNC_BASE_KEY);
-  return { hashes: record?.hashes, overwrite: record?.overwrite };
+  return (await db.get('meta', SYNC_CLOCK_KEY))?.clock;
 }
 
-export async function saveSyncBase(hashes: Record<string, string>) {
+export async function saveSyncClock(clock: unknown) {
   const db = await getDb();
-  await db.put('meta', { key: SYNC_BASE_KEY, hashes });
+  await db.put('meta', { key: SYNC_CLOCK_KEY, clock });
 }
 
-/** The next sync starts over, taking what is in sync first. */
-export async function forgetSyncBase() {
+/** The next sync starts as if this phone never synced. */
+export async function forgetSyncClock() {
   const db = await getDb();
-  await db.delete('meta', SYNC_BASE_KEY);
+  await db.delete('meta', SYNC_CLOCK_KEY);
 }

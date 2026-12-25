@@ -242,7 +242,7 @@ function sortNewestFirst(transactions: Transaction[]): Transaction[] {
 
 export const hydrateApp = createAsyncThunk('app/hydrate', loadAppState);
 
-/** Loads again after another device's changes were saved. An open question stays open. */
+/** Loads again after another phone's changes were saved. An open question stays open. */
 export const reloadFromStorage = createAsyncThunk('app/reloadFromStorage', loadAppState);
 
 /** Re-check due recurring rules (e.g. after resume from background or notification tap). */

@@ -6,11 +6,14 @@ import Card from '../components/ui/Card';
 import ThemeToggle from '../components/ui/ThemeToggle';
 import { useLockConfig } from '../lib/appLock';
 import { isAndroid } from '../lib/capacitor';
-import { stopSync, useSyncStatus } from '../lib/sync';
+import { DOCUMENTS_FOLDER, isAutoBackupOn, useBackupStatus } from '../lib/backup';
+import { unlinkSyncFile, useCloudSyncStatus } from '../lib/cloudSync';
 import { clearAppData, updateSettings } from '../store/appSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP'] as const;
+/** The published page, so it opens the same from the app and the website. */
+const PRIVACY_URL = 'https://praneth2580.github.io/SpendIt/privacy.html';
 
 type RowProps = { to: string; icon: string; label: string; value?: string };
 
@@ -46,13 +49,14 @@ export default function Settings() {
   const lock = useLockConfig();
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const sync = useSyncStatus();
+  const backup = useBackupStatus();
+  const sync = useCloudSyncStatus();
 
   const clearDatabase = async () => {
     setClearing(true);
     try {
       // Otherwise sync would bring everything back.
-      await stopSync();
+      await unlinkSyncFile();
       await dispatch(clearAppData()).unwrap();
       setConfirmClear(false);
     } finally {
@@ -112,8 +116,18 @@ export default function Settings() {
       </Group>
 
       <Group title="Your data">
-        <Row to="/settings/sync" icon="cloud_sync" label="Sync" value={sync.connected ? 'On' : 'Off'} />
-        <Row to="/settings/backup" icon="cloud_download" label="Backup and restore" />
+        <Row
+          to="/settings/sync"
+          icon="cloud_sync"
+          label="Sync"
+          value={isAndroid ? (sync.fileName ? 'On' : 'Off') : 'Android only'}
+        />
+        <Row
+          to="/settings/backup"
+          icon="cloud_download"
+          label="Backup and restore"
+          value={isAutoBackupOn(backup) ? "Automatic" : undefined}
+        />
         <Row to="/settings/csv" icon="table" label="Import and export" />
         <button
           type="button"
@@ -125,15 +139,25 @@ export default function Settings() {
         </button>
       </Group>
       <p className="text-muted text-[14px] px-1 -mt-3">
-        {sync.connected
-          ? 'Your data is on this device and synced with Google Drive.'
-          : 'Everything is stored only on this device. Turn on sync or export a backup before changing phones.'}
+        {sync.fileName
+          ? 'Your data is on this phone and synced through your sync file.'
+          : isAutoBackupOn(backup)
+          ? `Everything is stored on this device, with automatic backups in ${DOCUMENTS_FOLDER}.`
+          : 'Everything is stored only on this device. Save a backup before changing phones.'}
       </p>
+      <a
+        href={PRIVACY_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="self-start px-1 py-2 text-brand text-[15px] font-semibold"
+      >
+        Privacy policy
+      </a>
 
       <ConfirmDialog
         open={confirmClear}
         title="Clear all data?"
-        description={`This permanently deletes every transaction, account, category, person and setting on this device. It can’t be undone.${sync.connected ? ' Sync is turned off first, so your copy in Google Drive stays as it is.' : ''}`}
+        description={`This permanently deletes every transaction, account, category, person and setting on this device. It can’t be undone.${sync.fileName ? ' Sync is turned off first, so your sync file stays as it is.' : ''}${isAutoBackupOn(backup) ? ` Backups already in ${DOCUMENTS_FOLDER} are kept.` : ''}`}
         confirmLabel="Clear all data"
         cancelLabel="Keep my data"
         loading={clearing}

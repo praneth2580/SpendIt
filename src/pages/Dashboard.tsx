@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import BackupNotice from '../components/BackupNotice';
+import RestorePrompt from '../components/RestorePrompt';
 import BudgetBar from '../components/BudgetBar';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
@@ -84,6 +85,7 @@ export default function Dashboard() {
             budget={overall}
             currency={currency}
           />
+          <RestorePrompt />
           <BackupNotice />
           <SmartInsights compact />
 

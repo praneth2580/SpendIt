@@ -15,8 +15,8 @@ import BudgetsSettings from './pages/BudgetsSettings';
 import AccountsSettings from './pages/AccountsSettings';
 import CategoriesSettings from './pages/CategoriesSettings';
 import SmsSettings from './pages/SmsSettings';
-import SyncSettings from './pages/SyncSettings';
 import LockSettings from './pages/LockSettings';
+import SyncSettings from './pages/SyncSettings';
 import Goals from './pages/Goals';
 import Loans from './pages/Loans';
 import BillCalendar from './pages/BillCalendar';
@@ -58,8 +58,8 @@ function AppRoutes() {
           <Route path="settings/recurring" element={<RecurringRulesSettings />} />
           <Route path="settings/csv" element={<CsvToolsSettings />} />
           <Route path="settings/backup" element={<BackupRestoreSettings />} />
-          <Route path="settings/sync" element={<SyncSettings />} />
           <Route path="settings/lock" element={<LockSettings />} />
+          <Route path="settings/sync" element={<SyncSettings />} />
           <Route path="goals" element={<Goals />} />
           <Route path="loans" element={<Loans />} />
           <Route path="calendar" element={<BillCalendar />} />

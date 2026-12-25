@@ -188,7 +188,6 @@ Account balances, category totals and the month summary are recalculated from tr
   * Main app
   * Quick Add shortcut
 * Offline caching
-* Background sync (best effort)
 
 ---
 
@@ -230,7 +229,7 @@ Account balances, category totals and the month summary are recalculated from tr
 
 * Smart category detection (AI)
 * Budget alerts
-* Sync between devices
+* Live sync between devices (today: backup files in Documents/SpendIt, copied by a folder sync app)
 
 ---
 

@@ -6,7 +6,7 @@ import Card from './ui/Card';
 const TEXT = {
   failed: {
     title: 'Backups have stopped',
-    detail: 'SpendIt can’t write to your backup folder. It may have been moved or deleted.',
+    detail: 'SpendIt couldn’t save its last automatic backup.',
     action: 'Fix it',
     snoozeDays: 3,
   },

@@ -15,6 +15,8 @@ final class PaymentSms {
     final String method;
     /** PAYMENT, or money that only moved to another place of yours and wasn't spent. */
     final String kind;
+    /** The account's balance after it, when the message says ("Avl Bal Rs 9,000"), or -1 */
+    final double balance;
 
     static final String PAYMENT = "payment";
     static final String CARD_BILL = "card_bill";
@@ -22,8 +24,9 @@ final class PaymentSms {
     /** Between your own accounts. One message can't tell; see PaymentMatch.pairWith. */
     static final String TRANSFER = "transfer";
 
-    private PaymentSms(double amount, boolean income, String name, String method, String kind) {
+    private PaymentSms(double amount, boolean income, String name, String method, String kind, double balance) {
         this.kind = kind;
+        this.balance = balance;
         this.amount = amount;
         this.income = income;
         this.name = name;
@@ -60,6 +63,8 @@ final class PaymentSms {
         "\\b(?:debited|credited)\\s+(?:by|with|for)\\s+" + NUMBER
     );
     private static final Pattern BALANCE_BEFORE = re("(?:bal|balance|limit|lmt)\\b[^\\d]{0,12}$");
+    /** Only a balance, not a card's limit */
+    private static final Pattern ONLY_BALANCE_BEFORE = re("(?:bal|balance)\\b[^\\d]{0,12}$");
 
     private static final String NAME = "([a-z][a-z0-9@.&'/_ -]{1,59}?)";
     private static final String NAME_END =
@@ -120,7 +125,17 @@ final class PaymentSms {
         String method = re("\\b(?:upi|vpa)\\b|\\w@\\w").matcher(text).find()
             ? "upi"
             : re("\\b(?:card|atm)\\b").matcher(text).find() ? "card" : "bank";
-        return new PaymentSms(amount, income, findName(text, income), method, findKind(text, income));
+        return new PaymentSms(amount, income, findName(text, income), method, findKind(text, income), findBalance(text));
+    }
+
+    /** A card message's balance is what is owed or the limit left, so only bank accounts count. */
+    static double findBalance(String text) {
+        if (CREDIT_CARD.matcher(text).find()) return -1;
+        Matcher money = MONEY.matcher(text);
+        while (money.find()) {
+            if (ONLY_BALANCE_BEFORE.matcher(text.substring(0, money.start())).find()) return toNumber(money.group(1));
+        }
+        return -1;
     }
 
     private static double findAmount(String text) {

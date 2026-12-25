@@ -1,14 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Change, StackedColumns } from '../components/charts';
-import EmptyState from '../components/EmptyState';
-import PageHeader from '../components/PageHeader';
-import Button from '../components/ui/Button';
-import Card from '../components/ui/Card';
-import { formatCurrency } from '../lib/format';
-import { printPage } from '../lib/print';
-import { getYearReview, getYearsWithData } from '../lib/reports';
-import { useAppSelector } from '../store/hooks';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { Change, StackedColumns } from '../../components/charts';
+import EmptyState from '../../components/EmptyState';
+import Button from '../../components/ui/Button';
+import Card from '../../components/ui/Card';
+import { formatCurrency } from '../../lib/format';
+import { getYearReview, getYearsWithData } from '../../lib/reports';
+import { useAppSelector } from '../../store/hooks';
 
 const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
   new Date(2000, i, 1).toLocaleDateString('en-GB', { month: 'long' }),
@@ -24,51 +22,22 @@ function Fact({ label, value, detail }: { label: string; value: React.ReactNode;
   );
 }
 
-export default function YearReview() {
-  const navigate = useNavigate();
-  const params = useParams<{ year: string }>();
+/** A calendar year at a glance. The Insights page around it saves it as a PDF. */
+export default function YearView({ year, onYearChange }: { year: number; onYearChange: (year: number) => void }) {
   const { transactions, categories, settings } = useAppSelector((state) => state.app);
-  const [printing, setPrinting] = useState(false);
   const thisYear = new Date().getFullYear();
-  const year = Number(params.year) || thisYear;
   const review = useMemo(() => getYearReview({ transactions, categories }, year), [categories, transactions, year]);
   const years = useMemo(() => getYearsWithData(transactions), [transactions]);
   const money = (value: number) => formatCurrency(value, settings.currency, { maximumFractionDigits: 0 });
   const ongoing = year === thisYear;
   const empty = review.count === 0 && review.income === 0;
 
-  const savePdf = async () => {
-    setPrinting(true);
-    try {
-      await printPage(`SpendIt ${year} in review`);
-    } finally {
-      setPrinting(false);
-    }
-  };
-
   return (
     <div className="flex flex-col gap-6">
-      <div className="print:hidden">
-        <PageHeader
-          title={`${year} in review`}
-          back={{ to: '/stats', label: 'Back to insights' }}
-          actions={
-            <Button size="sm" variant="secondary" disabled={printing || empty} onClick={() => void savePdf()}>
-              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">picture_as_pdf</span>
-              Save PDF
-            </Button>
-          }
-        />
-      </div>
-      <div className="hidden print:block">
-        <p className="text-muted text-[14px]">SpendIt</p>
-        <h1 className="page-title">{year} in review</h1>
-      </div>
-
       {years.length > 1 ? (
         <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Year">
           {years.map((y) => (
-            <Button key={y} size="sm" variant={y === year ? 'primary' : 'secondary'} onClick={() => navigate(`/reports/year/${y}`, { replace: true })}>
+            <Button key={y} size="sm" variant={y === year ? 'primary' : 'secondary'} onClick={() => onYearChange(y)}>
               {y}
             </Button>
           ))}

@@ -53,7 +53,7 @@ export function getRangeTotals(
   return totals;
 }
 
-const merchantKey = (name: string) => name.trim().toLowerCase();
+export const merchantKey = (name: string) => name.trim().toLowerCase();
 
 export type MerchantTotal = { key: string; name: string; spent: number; count: number };
 

@@ -4,6 +4,7 @@ import { useAutoBackup } from '../hooks/useAutoBackup';
 import { useBudgetWidget } from '../hooks/useBudgetWidget';
 import { useBillReminders } from '../hooks/useBillReminders';
 import { useCloudSync } from '../hooks/useCloudSync';
+import { useInvestmentUpdates } from '../hooks/useInvestmentUpdates';
 import { useUpiSmsListener } from '../hooks/useUpiSmsListener';
 import TopAppBar from './TopAppBar';
 import BottomNavBar from './BottomNavBar';
@@ -19,6 +20,7 @@ export default function Layout() {
   useAutoBackup();
   useBillReminders();
   useCloudSync();
+  useInvestmentUpdates();
 
   return (
     <div className="relative min-h-screen bg-app text-fg">

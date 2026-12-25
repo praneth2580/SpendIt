@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route, useParams, useSearchParams } from 'react-router-dom';
 import Layout from './components/Layout';
 import ThemeSync from './components/ThemeSync';
 import Dashboard from './pages/Dashboard';
@@ -19,10 +19,9 @@ import LockSettings from './pages/LockSettings';
 import SyncSettings from './pages/SyncSettings';
 import Goals from './pages/Goals';
 import Loans from './pages/Loans';
+import Investments from './pages/Investments';
 import BillCalendar from './pages/BillCalendar';
-import MonthlyReport from './pages/MonthlyReport';
-import Trends from './pages/Trends';
-import YearReview from './pages/YearReview';
+import Breakdown from './pages/Breakdown';
 import AppLockScreen from './components/AppLockScreen';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
@@ -30,6 +29,15 @@ import Landing from './pages/Landing';
 import NativeDeepLinks from './components/NativeDeepLinks';
 import { useNativeBackButton } from './hooks/useNativeBackButton';
 import { getRouterBasename } from './lib/router';
+
+/** /reports?month=… and /reports/year/2026 now live on the Insights page. */
+function ReportRedirect() {
+  const { year } = useParams<{ year?: string }>();
+  const [params] = useSearchParams();
+  const month = params.get('month');
+  const target = year ? `/stats?view=year&year=${year}` : `/stats?view=month${month ? `&month=${month}` : ''}`;
+  return <Navigate to={target} replace />;
+}
 
 function AppRoutes() {
   useNativeBackButton();
@@ -62,10 +70,14 @@ function AppRoutes() {
           <Route path="settings/sync" element={<SyncSettings />} />
           <Route path="goals" element={<Goals />} />
           <Route path="loans" element={<Loans />} />
+          <Route path="investments" element={<Investments />} />
           <Route path="calendar" element={<BillCalendar />} />
-          <Route path="reports" element={<MonthlyReport />} />
-          <Route path="reports/year/:year" element={<YearReview />} />
-          <Route path="trends" element={<Trends />} />
+          <Route path="stats/category/:id" element={<Breakdown by="category" />} />
+          <Route path="stats/merchant/:id" element={<Breakdown by="merchant" />} />
+          {/* Older links to the separate report pages */}
+          <Route path="reports" element={<ReportRedirect />} />
+          <Route path="reports/year/:year" element={<ReportRedirect />} />
+          <Route path="trends" element={<Navigate to="/stats?view=trends" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

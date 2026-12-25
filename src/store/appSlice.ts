@@ -28,6 +28,7 @@ import {
   deleteReceiptsOf,
   deleteStoredBudget,
   deleteStoredGoal,
+  deleteStoredInvestment,
   deleteStoredLoan,
   deleteStoredPerson,
   deleteStoredTransaction,
@@ -39,6 +40,7 @@ import {
   saveCategory,
   saveExtractionRules,
   saveGoal,
+  saveInvestment,
   saveLoan,
   savePerson,
   sortByCreated,
@@ -56,6 +58,7 @@ import type {
   Category,
   ExtractionRule,
   Goal,
+  Investment,
   Loan,
   NewAccount,
   NewBudget,
@@ -171,6 +174,7 @@ const initialState: AppDataState = {
   recurringRules: [],
   goals: [],
   loans: [],
+  investments: [],
 };
 
 async function loadAppState() {
@@ -191,6 +195,7 @@ async function loadAppState() {
     pendingRecurringQueue: data.pendingRecurring ?? [],
     goals: data.goals,
     loans: data.loans,
+    investments: data.investments,
   };
 }
 
@@ -1049,6 +1054,45 @@ export const removeLoan = createAsyncThunk(
   },
 );
 
+export type InvestmentUpsert = Omit<Investment, 'id' | 'createdAt'> & { id?: string };
+
+export const upsertInvestment = createAsyncThunk(
+  'app/upsertInvestment',
+  async (payload: InvestmentUpsert, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const existing = state.app.investments.find((i) => i.id === payload.id);
+    const investment: Investment = {
+      ...payload,
+      id: existing?.id ?? uuidv4(),
+      name: payload.name.trim(),
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+    };
+    await saveInvestment(investment);
+    return sortByCreated([...state.app.investments.filter((i) => i.id !== investment.id), investment]);
+  },
+);
+
+/** Several at once, e.g. after new NAVs arrived. */
+export const saveInvestments = createAsyncThunk(
+  'app/saveInvestments',
+  async (changed: Investment[], { getState }) => {
+    const state = getState() as { app: AppDataState };
+    for (const investment of changed) await saveInvestment(investment);
+    const byId = new Map(changed.map((i) => [i.id, i]));
+    return state.app.investments.map((i) => byId.get(i.id) ?? i);
+  },
+);
+
+/** Its monthly transfer is turned off by the page; recorded instalments stay. */
+export const removeInvestment = createAsyncThunk(
+  'app/removeInvestment',
+  async (id: string, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    await deleteStoredInvestment(id);
+    return state.app.investments.filter((i) => i.id !== id);
+  },
+);
+
 const appSlice = createSlice({
   name: 'app',
   initialState,
@@ -1173,6 +1217,15 @@ const appSlice = createSlice({
       })
       .addCase(removeLoan.fulfilled, (state, action) => {
         state.loans = action.payload;
+      })
+      .addCase(upsertInvestment.fulfilled, (state, action) => {
+        state.investments = action.payload;
+      })
+      .addCase(saveInvestments.fulfilled, (state, action) => {
+        state.investments = action.payload;
+      })
+      .addCase(removeInvestment.fulfilled, (state, action) => {
+        state.investments = action.payload;
       });
   },
 });

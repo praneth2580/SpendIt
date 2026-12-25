@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Change, Legend, LineChart, PairedColumns, StackedColumns } from '../components/charts';
-import { SERIES_COLORS } from '../lib/chartColors';
-import EmptyState from '../components/EmptyState';
-import PageHeader from '../components/PageHeader';
-import Card from '../components/ui/Card';
-import { formatCurrency } from '../lib/format';
-import { getMonthLabel } from '../lib/month';
-import { getMonthlyTrend, getNetWorthHistory, getSpendingPattern, PARTS_OF_DAY } from '../lib/reports';
-import { useAppSelector } from '../store/hooks';
+import { Change, Legend, LineChart, PairedColumns, StackedColumns } from '../../components/charts';
+import { SERIES_COLORS } from '../../lib/chartColors';
+import EmptyState from '../../components/EmptyState';
+import Card from '../../components/ui/Card';
+import { formatCurrency } from '../../lib/format';
+import { getPerformance } from '../../lib/investments';
+import { getLoanStatus } from '../../lib/loans';
+import { getMonthLabel } from '../../lib/month';
+import { getMonthlyTrend, getNetWorthHistory, getSpendingPattern, PARTS_OF_DAY } from '../../lib/reports';
+import { useAppSelector } from '../../store/hooks';
 
 const RANGES = [6, 12] as const;
 const TOP_CATEGORIES = 5;
@@ -27,12 +28,16 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   );
 }
 
-export default function Trends() {
-  const { transactions, categories, accounts, settings } = useAppSelector((state) => state.app);
+/** Months side by side: money in and out, categories, net worth, and when money is spent. */
+export default function TrendsView() {
+  const { transactions, categories, accounts, settings, investments, loans } = useAppSelector((state) => state.app);
+  const user = useAppSelector((state) => state.app.user);
   const [months, setMonths] = useState<(typeof RANGES)[number]>(6);
   const money = (value: number) => formatCurrency(value, settings.currency, { maximumFractionDigits: 0 });
 
   const trend = useMemo(() => getMonthlyTrend(transactions, months), [months, transactions]);
+  const invested = useMemo(() => getPerformance(investments), [investments]);
+  const owed = useMemo(() => loans.reduce((sum, loan) => sum + getLoanStatus(loan).outstanding, 0), [loans]);
   const netWorth = useMemo(() => getNetWorthHistory(accounts, transactions, months), [accounts, months, transactions]);
   const pattern = useMemo(() => getSpendingPattern(transactions, PATTERN_DAYS), [transactions]);
   const labels = trend.map((m) => getMonthLabel(m.start, 'short'));
@@ -63,8 +68,6 @@ export default function Trends() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Trends" back={{ to: '/stats', label: 'Back to insights' }} />
-
       <div className="flex gap-2" role="group" aria-label="Months shown">
         {RANGES.map((range) => (
           <button
@@ -144,8 +147,37 @@ export default function Trends() {
             ) : null}
           </ChartCard>
 
+          {investments.length > 0 || loans.length > 0 ? (
+            <ChartCard title="Everything you own">
+              <dl className="flex flex-col gap-2 text-[15px]">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Bank accounts and cash</dt>
+                  <dd className="text-fg font-medium tabular-nums">{money(user.totalNetWorth)}</dd>
+                </div>
+                {investments.length > 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Investments</dt>
+                    <dd className="text-fg font-medium tabular-nums">{money(invested.value)}</dd>
+                  </div>
+                ) : null}
+                {loans.length > 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Loans still owed</dt>
+                    <dd className="text-danger font-medium tabular-nums">−{money(owed)}</dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between gap-3 border-t border-border pt-2">
+                  <dt className="text-fg font-semibold">Net worth</dt>
+                  <dd className="text-fg text-[1.25rem] font-semibold tabular-nums">
+                    {money(user.totalNetWorth + invested.value - owed)}
+                  </dd>
+                </div>
+              </dl>
+            </ChartCard>
+          ) : null}
+
           {accounts.length > 0 ? (
-            <ChartCard title="Net worth">
+            <ChartCard title="Money in your accounts">
               <div>
                 <p className="text-[1.75rem] leading-tight font-semibold text-fg tabular-nums">{money(lastWorth)}</p>
                 <p className="text-muted text-[15px]">

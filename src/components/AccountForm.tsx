@@ -55,7 +55,11 @@ export default function AccountForm({ account, onCreated, onSaved, onCancel }: A
       bankId: type === 'cash' ? undefined : bankId || undefined,
     };
     if (account) {
-      await dispatch(updateAccount({ ...account, ...details }));
+      const typedStart = details.startingBalance !== account.startingBalance;
+      // A starting balance typed by hand wins over the one a bank message would set.
+      await dispatch(
+        updateAccount({ ...account, ...details, matchBankBalance: typedStart ? undefined : account.matchBankBalance }),
+      );
       setSaving(false);
       onSaved?.();
       return;

@@ -7,6 +7,7 @@ import {
   markSmsProcessed,
   setPendingUpiImport,
   deleteTransaction,
+  updateAccount,
   updateSettings,
   updateTransaction,
 } from '../store/appSlice';
@@ -17,6 +18,7 @@ import type {
   PendingUpiImport,
   Transaction,
 } from '../store/types';
+import { withBankBalance } from './bankBalance';
 import { bankAccountName, findBankBySender, findBankOfAccount } from './banks';
 import { payCardBill, putCardBill } from './cardBills';
 import { findAlreadyAdded, isFromSms } from './duplicates';
@@ -112,6 +114,8 @@ async function addBankAccount(message: UpiSmsMessage) {
         color: 'primary',
         startingBalance: 0,
         bankId: bank.id,
+        // The real starting balance comes from the first message that gives one.
+        matchBankBalance: !card,
       }),
     )
     .unwrap();
@@ -162,6 +166,7 @@ export function guessDetails(
     body: message.body,
     timestamp: message.timestamp,
     dedupeKey: message.dedupeKey,
+    bankBalance: message.balance,
     skipAsking: Boolean(
       rule &&
         !rule.promptCategory &&
@@ -201,7 +206,18 @@ export async function savePayment(payment: PendingUpiImport, corrected = false) 
       }),
     )
     .unwrap();
+  if (payment.bankBalance !== undefined && payment.accountId) {
+    await rememberBankBalance(payment.accountId, payment.bankBalance, new Date(payment.timestamp));
+  }
   await finish(payment);
+}
+
+/** Keeps the balance the bank's message gave, to compare with SpendIt's. */
+async function rememberBankBalance(accountId: string, amount: number, at: Date) {
+  const { accounts, transactions } = store.getState().app;
+  const account = accounts.find((a) => a.id === accountId);
+  const next = account && withBankBalance(account, transactions, amount, at);
+  if (next) await store.dispatch(updateAccount(next)).unwrap();
 }
 
 /** Forgets the message without saving, for texts that weren't a payment. */

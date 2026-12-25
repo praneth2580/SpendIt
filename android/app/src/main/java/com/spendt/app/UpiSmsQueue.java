@@ -103,6 +103,7 @@ public final class UpiSmsQueue {
         item.put("dedupeKey", dedupeKey);
         item.put("askName", askName);
         item.put("kind", kind);
+        if (payment.balance >= 0) item.put("balance", payment.balance);
         if (pair != null) {
             item.put("pairId", pair.optString("id"));
             item.put("pairSender", pair.optString("sender"));

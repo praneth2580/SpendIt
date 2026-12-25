@@ -19,6 +19,7 @@ import { formatCurrency } from '../lib/format';
 import { daysBetween } from '../lib/recurring';
 import { getUnpaidCardBills } from '../lib/cardBills';
 import { getGoalProgress } from '../lib/goals';
+import { getPerformance } from '../lib/investments';
 import { updateSettings } from '../store/appSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 
@@ -44,8 +45,9 @@ function SectionTitle({ title, to, action }: { title: string; to: string; action
 }
 
 export default function Dashboard() {
-  const { user, transactions, settings, accounts, budgets, recurringRules, goals } =
+  const { user, transactions, settings, accounts, budgets, recurringRules, goals, investments } =
     useAppSelector((state) => state.app);
+  const invested = useMemo(() => getPerformance(investments), [investments]);
   const rowProps = useTransactionRow();
   const currency = settings.currency;
   const money = (value: number) => formatCurrency(value, currency, { maximumFractionDigits: 0 });
@@ -116,6 +118,23 @@ export default function Dashboard() {
                   })}
                 </ul>
               </Card>
+            </section>
+          ) : null}
+
+          {investments.length > 0 ? (
+            <section>
+              <SectionTitle title="Investments" to="/investments" action="See all" />
+              <Link to="/investments" className="block rounded-2xl hover:opacity-90">
+                <Card>
+                  <p className="text-[1.75rem] leading-tight font-semibold text-fg tabular-nums">
+                    {money(invested.value)}
+                  </p>
+                  <p className={`text-[15px] font-medium tabular-nums ${invested.gain >= 0 ? 'text-success' : 'text-danger'}`}>
+                    {invested.gain >= 0 ? '+' : '−'}
+                    {money(Math.abs(invested.gain))} on {money(invested.invested)} put in
+                  </p>
+                </Card>
+              </Link>
             </section>
           ) : null}
 

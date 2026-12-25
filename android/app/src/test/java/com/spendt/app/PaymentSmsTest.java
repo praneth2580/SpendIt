@@ -23,6 +23,16 @@ public class PaymentSmsTest {
     }
 
     @Test
+    public void readsTheBalanceAfterIt() {
+        assertEquals(5000, PaymentSms.parse("AD-HDFCBK", "INR 2,000.00 withdrawn from A/c XX1234 at ATM on 24-12-26. Avl Bal INR 5,000.00").balance, 0.001);
+        assertEquals(9000, PaymentSms.parse("AD-HDFCBK", "Avl Bal Rs 9,000 in A/c XX12 after Rs 500 debited on 24-12-26").balance, 0.001);
+        assertEquals(12345.67, PaymentSms.parse("AD-AXISBK", "Rs 250 debited from A/c no. XX1234 via UPI to swiggy@icici. Available Balance: Rs.12,345.67").balance, 0.001);
+        // A card's limit isn't a balance.
+        assertEquals(-1, PaymentSms.parse("AD-HDFCBK", "Rs.649 spent on your HDFC Bank Credit Card ending 1234 at NETFLIX on 24-12-26. Avl limit: Rs.45,000").balance, 0.001);
+        assertEquals(-1, PaymentSms.parse("AD-HDFCBK", "Sent Rs.250.00 From HDFC Bank A/C *1234 To ZOMATO On 24/12/26").balance, 0.001);
+    }
+
+    @Test
     public void readsMoneyGoingOut() {
         check("Sent Rs.250.00\nFrom HDFC Bank A/C *1234\nTo ZOMATO\nOn 24/12/26\nRef 123456789012\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808",
             250, false, "Zomato", "upi");

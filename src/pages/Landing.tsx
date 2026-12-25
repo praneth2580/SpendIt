@@ -96,6 +96,12 @@ const FEATURE_GROUPS: { title: string; intro: string; features: Feature[] }[] = 
         detail: 'Set a target and a date, and see how much to put aside each month to make it.',
       },
       {
+        icon: 'trending_up',
+        title: 'Investments',
+        detail:
+          'Mutual funds and SIPs with daily NAVs from AMFI, stocks, FDs, RDs, PPF, EPF, NPS and gold, with your returns a year.',
+      },
+      {
         icon: 'real_estate_agent',
         title: 'Loans and EMIs',
         detail: 'What is still owed, the interest so far, EMIs left and the end date, worked out for you.',

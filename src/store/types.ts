@@ -95,6 +95,65 @@ export interface Goal {
   createdAt: string;
 }
 
+export type InvestmentKind =
+  | 'mutual_fund'
+  | 'stock'
+  | 'fd'
+  | 'rd'
+  | 'ppf'
+  | 'epf'
+  | 'nps'
+  | 'gold'
+  | 'other';
+
+/** Money put in (amount > 0) or taken out (amount < 0), with units for funds and shares. */
+export interface InvestmentLot {
+  id: string;
+  /** yyyy-mm-dd */
+  date: string;
+  amount: number;
+  /** Funds and shares: units bought (> 0) or sold (< 0) */
+  units?: number;
+  /** The transaction that paid for it, e.g. a SIP instalment */
+  transactionId?: string;
+  /** Units worked out from the latest NAV rather than the statement */
+  estimated?: boolean;
+}
+
+/** A fixed amount put in every month, recorded as a transfer out of an account. */
+export interface MonthlyContribution {
+  amount: number;
+  accountId: string;
+  /** The recurring transfer that records each instalment */
+  recurringRuleId?: string;
+  active: boolean;
+}
+
+export interface Investment {
+  id: string;
+  kind: InvestmentKind;
+  name: string;
+  /** Mutual funds: AMFI scheme code, for the daily NAV */
+  schemeCode?: string;
+  lots: InvestmentLot[];
+  /** Latest NAV or share price */
+  price?: number;
+  /** yyyy-mm-dd of `price` */
+  priceDate?: string;
+  /** PPF, EPF, NPS, gold, other: balance from the latest statement */
+  balance?: number;
+  /** yyyy-mm-dd of `balance`; money added after it counts on top */
+  balanceDate?: string;
+  /** FD and RD: percent a year */
+  rate?: number;
+  /** FD and RD: yyyy-mm-dd */
+  startDate?: string;
+  maturityDate?: string;
+  /** SIP, RD instalment, or regular PPF/NPS payment */
+  monthly?: MonthlyContribution;
+  createdAt: string;
+}
+
 /** Money borrowed and paid back in equal monthly instalments. */
 export interface Loan {
   id: string;
@@ -159,6 +218,10 @@ export interface Account {
   balance: number;
   /** One of BANKS (lib/banks.ts), so payment messages from it land here */
   bankId?: string;
+  /** The balance the bank's last message gave ("Avl Bal"), and when */
+  reportedBalance?: { amount: number; at: string };
+  /** Made from a message with a 0 start: the first balance a message gives sets the start */
+  matchBankBalance?: boolean;
 }
 
 export type SmsImportMode = 'confirm' | 'auto';
@@ -243,6 +306,8 @@ export interface PendingUpiImport {
   personId?: string;
   /** A rule says to save these without asking */
   skipAsking: boolean;
+  /** The account's balance after it, when the message said */
+  bankBalance?: number;
 }
 
 /** A due recurring run waiting for confirm / link / create */
@@ -342,6 +407,7 @@ export interface AppDataState {
   recurringRules: RecurringRule[];
   goals: Goal[];
   loans: Loan[];
+  investments: Investment[];
 }
 
 export type NewCategory = Omit<Category, 'id' | 'spent'>;

@@ -6,6 +6,7 @@ import type {
   Category,
   ExtractionRule,
   Goal,
+  Investment,
   Loan,
   Person,
   RecurringRule,
@@ -29,6 +30,10 @@ import { withRollover } from './rollover';
 const MAX_SMS_DEDUPE_KEYS = 500;
 /** Meta record with when each record last changed on this phone, for sync */
 const SYNC_CLOCK_KEY = 'syncClock';
+/** Meta record with today's mutual fund NAVs from AMFI, so search works offline */
+const NAV_CACHE_KEY = 'navCache';
+/** Belong to this phone, not to the data, so backups leave them out */
+const DEVICE_META = [SYNC_CLOCK_KEY, NAV_CACHE_KEY];
 
 /** A photo of a receipt. Kept on this device and in backups. */
 export interface Receipt {
@@ -78,6 +83,8 @@ interface SpendtDB extends DBSchema {
       keys?: string[];
       /** syncClock: when each record last changed, for sync (lib/cloudSync) */
       clock?: unknown;
+      /** navCache: AMFI NAVs (lib/nav) */
+      nav?: unknown;
     };
   };
   extractionRules: {
@@ -92,6 +99,10 @@ interface SpendtDB extends DBSchema {
     key: string;
     value: Loan;
   };
+  investments: {
+    key: string;
+    value: Investment;
+  };
   receipts: {
     key: string;
     value: Receipt;
@@ -100,7 +111,7 @@ interface SpendtDB extends DBSchema {
 }
 
 const DB_NAME = 'spendt';
-const DB_VERSION = 10;
+const DB_VERSION = 11;
 
 let dbPromise: Promise<IDBPDatabase<SpendtDB>> | null = null;
 
@@ -148,6 +159,10 @@ function ensureAllStores(db: IDBPDatabase<SpendtDB>) {
 
   if (!db.objectStoreNames.contains('loans')) {
     db.createObjectStore('loans', { keyPath: 'id' });
+  }
+
+  if (!db.objectStoreNames.contains('investments')) {
+    db.createObjectStore('investments', { keyPath: 'id' });
   }
 
   if (!db.objectStoreNames.contains('receipts')) {
@@ -308,7 +323,7 @@ export async function loadPersistedData() {
     // ignore — store may not exist on older DBs
   }
 
-  const [transactionsRaw, categoriesRaw, accounts, settingsRecord, recurringRules, people, goals, loans] = await Promise.all([
+  const [transactionsRaw, categoriesRaw, accounts, settingsRecord, recurringRules, people, goals, loans, investments] = await Promise.all([
     db.getAllFromIndex('transactions', 'by-createdAt'),
     db.getAll('categories'),
     db.getAll('accounts'),
@@ -317,6 +332,7 @@ export async function loadPersistedData() {
     db.getAll('people'),
     db.getAll('goals'),
     db.getAll('loans'),
+    db.getAll('investments'),
   ]);
 
   const categories: Category[] = categoriesRaw.map((c) => ({
@@ -423,6 +439,7 @@ export async function loadPersistedData() {
     pendingRecurring,
     goals: sortByCreated(goals),
     loans: sortByCreated(loans),
+    investments: sortByCreated(investments),
   };
 }
 
@@ -552,6 +569,26 @@ export async function deleteStoredLoan(id: string) {
   await db.delete('loans', id);
 }
 
+export async function saveInvestment(investment: Investment) {
+  const db = await getDb();
+  await db.put('investments', investment);
+}
+
+export async function deleteStoredInvestment(id: string) {
+  const db = await getDb();
+  await db.delete('investments', id);
+}
+
+export async function loadNavCache(): Promise<unknown> {
+  const db = await getDb();
+  return (await db.get('meta', NAV_CACHE_KEY))?.nav;
+}
+
+export async function saveNavCache(nav: unknown) {
+  const db = await getDb();
+  await db.put('meta', { key: NAV_CACHE_KEY, nav });
+}
+
 export async function loadReceipts(transactionId: string): Promise<Receipt[]> {
   const db = await getDb();
   return sortByCreated(await db.getAllFromIndex('receipts', 'by-transaction', transactionId));
@@ -629,6 +666,7 @@ export type SpendtBackupV1 = {
     people?: Person[];
     goals?: Goal[];
     loans?: Loan[];
+    investments?: Investment[];
     receipts?: BackupReceipt[];
     meta: Array<{ key: string; seeded?: boolean; keys?: string[] }>;
   };
@@ -636,7 +674,7 @@ export type SpendtBackupV1 = {
 
 export async function exportFullDatabase(): Promise<SpendtBackupV1> {
   const db = await getDb();
-  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, people, meta, goals, loans, receipts] =
+  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, people, meta, goals, loans, receipts, investments] =
     await Promise.all([
       db.get('settings', 'app'),
       db.getAll('accounts'),
@@ -662,6 +700,7 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       db.getAll('goals'),
       db.getAll('loans'),
       db.getAll('receipts'),
+      db.getAll('investments'),
     ]);
 
   return {
@@ -679,14 +718,14 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       people,
       goals,
       loans,
+      investments,
       receipts: await Promise.all(
         receipts.map(async ({ data, ...receipt }) => ({
           ...receipt,
           dataUrl: await blobToDataUrl(data),
         })),
       ),
-      // Belongs to this phone's sync, not to the data.
-      meta: meta.filter((m) => m.key !== SYNC_CLOCK_KEY),
+      meta: meta.filter((m) => !DEVICE_META.includes(m.key)),
     },
   };
 }
@@ -718,6 +757,7 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
     | 'people'
     | 'goals'
     | 'loans'
+    | 'investments'
     | 'receipts'
   > = [
     'transactions',
@@ -729,6 +769,7 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
     'people',
     'goals',
     'loans',
+    'investments',
     'receipts',
   ];
   if (hasExtractionRulesStore(db)) storeNames.push('extractionRules');
@@ -782,12 +823,15 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
   for (const l of data.loans ?? []) {
     await tx.objectStore('loans').put(l);
   }
+  for (const i of data.investments ?? []) {
+    await tx.objectStore('investments').put(i);
+  }
   for (const r of receipts) {
     await tx.objectStore('receipts').put(r);
   }
 
   for (const m of data.meta ?? []) {
-    if (m.key !== SYNC_CLOCK_KEY) await tx.objectStore('meta').put(m);
+    if (!DEVICE_META.includes(m.key)) await tx.objectStore('meta').put(m);
   }
 
 
@@ -856,6 +900,7 @@ const SYNC_STORES = [
   'extractionRules',
   'goals',
   'loans',
+  'investments',
   'settings',
 ] as const;
 

@@ -1,4 +1,4 @@
-# Spendt
+# SpendIt
 
 Fast, minimalist personal finance tracking. Log expenses and income, automate UPI SMS imports on Android, set flexible budgets, and review spending insights — all stored locally in your browser or on-device.
 
@@ -19,9 +19,11 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Payment method** — mark income and expenses as cash, UPI, bank transfer, card, cheque, or other, and filter by it
 - **Insights** — monthly income, net savings, spending vs. last month, top categories, budget usage
 - **Worth a look** — an end-of-month forecast, categories well above usual, and unusually big payments, on Home and Insights
-- **Monthly report** — any month's income, spending, savings rate, categories against last month and your usual, biggest expenses, top and new merchants, budget results and tags; saves as a PDF
-- **Trends** — money in and out, spending by category, and net worth over 6 or 12 months, plus the weekdays and times you spend most
-- **Year in review** — a calendar year's totals, most expensive month, top categories and merchants, biggest expense and days without spending; saves as a PDF
+- **Category and merchant pages** — tap any category or place for 12 months of it, its average payment, related places or categories and the latest payments
+- **How you paid** — each month's spending by UPI, card, bank transfer and cash, and by account
+- **Monthly report** (Insights → Month) — any month's income, spending, savings rate, categories against last month and your usual, biggest expenses, top and new merchants, budget results and tags; saves as a PDF
+- **Trends** (Insights → Trends) — net worth with investments and loans, money in and out, spending by category, and net worth over 6 or 12 months, plus the weekdays and times you spend most
+- **Year in review** (Insights → Year) — a calendar year's totals, most expensive month, top categories and merchants, biggest expense and days without spending; saves as a PDF
 - **Quick add** — fast expense/income/transfer entry; supports PWA shortcuts, share-target prefill, and deep links
 
 ### Budgets & organization
@@ -30,13 +32,14 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Categories & accounts** — icons, colors, per-category monthly budgets, and starting balances from Settings
 - **Recurring payments** — daily, weekly, or monthly rules that auto-generate transactions when due (on app open); repeat payments and price changes are pointed out
 - **Month start day** — optionally run budgets, Home and Insights from payday to payday
+- **Investments** — mutual funds and SIPs (searched by name, daily NAV from AMFI in the Android app), stocks, FDs, RDs, PPF, EPF, NPS and gold; current value, gain and yearly return (XIRR). A SIP or RD can record each instalment as a monthly transfer out of an account, and SIP instalments become units at the latest NAV
 - **Savings goals** — a target and an optional date; progress from an account's balance or money added by hand, and how much to put aside each month
 - **Loans & EMIs** — amount still owed, interest paid, EMIs left and the end date; optionally records each EMI as a recurring payment
 - **Bill calendar** — recurring payments, card bills and EMIs by day, with reminders before they are due (Android)
 
 ### Import, export & backup
 
-- **CSV tools** — import from Ivy Wallet, Cashew, or Spendt exports (auto-detect); export transactions, accounts, and categories
+- **CSV tools** — import from Ivy Wallet, Cashew, or SpendIt exports (auto-detect); export transactions, accounts, and categories
 - **Full backup & restore** — save everything, receipt photos included, to one JSON file and restore it on any device (replace-all)
 - **Automatic backups (Android)** — on by default in `Documents/SpendIt`: `spendit-backup-latest.json`, updated within an hour of any change, plus a dated copy each day (last 10 kept). The files survive uninstalling, and a fresh install offers to restore one. Sync (below) keeps a copy in Google Drive
 
@@ -45,7 +48,7 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Themes** — dark, light, or system preference
 - **App lock** — a PIN when opening the app, with fingerprint or face unlock on Android; kept on the device only
 - **PWA** — installable, offline-capable, auto-updating service worker
-- **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply); remembers your corrections, keeps card bills, ATM cash and own transfers out of spending, and shows card due dates; pick the category right on the payment's notification
+- **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply); remembers your corrections, keeps card bills, ATM cash and own transfers out of spending, and shows card due dates; pick the category right on the payment's notification; the "Avl Bal" in bank texts sets the starting balance of accounts made from texts and flags any account that no longer matches the bank
 - **Home screen widgets** — quick add, budget per day, spent today, and upcoming bills
 - **Automation** — deep links for Quick Add (e.g. MacroDroid / Tasker); query params for amount, merchant, category, account, and type
 
@@ -149,7 +152,7 @@ src/
   components/      # Layout, nav, forms, finance cards, PWA banner
   store/           # Redux slice and types
   lib/             # IndexedDB, aggregates, budgets, theme, UPI/SMS helpers
-  lib/importers/   # CSV adapters (Spendt, Ivy Wallet, Cashew)
+  lib/importers/   # CSV adapters (SpendIt, Ivy Wallet, Cashew)
   hooks/           # Theme, native back button, UPI SMS listener, recurring background
   plugins/upi-sms/ # Capacitor plugin (web stub + native bridge)
 android/           # Capacitor Android project + UpiSms Java plugin
@@ -165,7 +168,8 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/` | Dashboard |
 | `/transactions` | Transaction list |
 | `/transactions/:id` | Transaction detail / edit |
-| `/stats` | Insights |
+| `/stats` | Insights: `?view=month` (default, `&month=yyyy-mm-dd`), `trends`, `year` (`&year=2026`) |
+| `/stats/category/:id`, `/stats/merchant/:key` | A year of one category or one merchant |
 | `/add`, `/add-expense` | Quick add sheet |
 | `/settings` | Preferences, categories, accounts |
 | `/people` | People list, add person |
@@ -178,10 +182,8 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/settings/lock` | App lock |
 | `/goals` | Savings goals |
 | `/loans` | Loans and EMIs |
+| `/investments` | Investments, SIPs and deposits |
 | `/calendar` | Bill calendar and reminders |
-| `/reports` | Monthly report (`?month=yyyy-mm-dd`) |
-| `/reports/year/:year` | Year in review |
-| `/trends` | Trends and charts |
 
 ### Deep links (Quick Add)
 
@@ -201,7 +203,7 @@ Backup files are the other way: the Android app writes `Documents/SpendIt/spendi
 
 ## Data & privacy
 
-All financial data lives in **IndexedDB** on the device. Nothing is sent to a server. Sync writes one file the person chooses, usually in their Google Drive; the app never signs in anywhere. Export CSV or JSON backups anytime; receipt photos are included in JSON backups. Uninstalling the Android app deletes its data, but not the backups in `Documents/SpendIt`. Clearing app data in Settings wipes the local database and re-seeds default content.
+All financial data lives in **IndexedDB** on the device. Nothing is sent to a server; the only download is AMFI's public NAV list, when you track mutual funds. Sync writes one file the person chooses, usually in their Google Drive; the app never signs in anywhere. Export CSV or JSON backups anytime; receipt photos are included in JSON backups. Uninstalling the Android app deletes its data, but not the backups in `Documents/SpendIt`. Clearing app data in Settings wipes the local database and re-seeds default content.
 
 Supported currencies: **USD**, **EUR**, **GBP**, **INR**.
 

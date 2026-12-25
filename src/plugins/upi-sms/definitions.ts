@@ -15,6 +15,8 @@ export interface UpiSmsMessage {
   dedupeKey: string;
   /** Arrived while the app was open, so ask what it was for */
   askName: boolean;
+  /** The account's balance after it ("Avl Bal"), when the message said */
+  balance?: number;
   /** Missing on messages queued by version 0.3 */
   kind?: 'payment' | MoveKind;
   /** An earlier message about the other half of the same money */

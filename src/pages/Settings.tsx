@@ -44,7 +44,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 export default function Settings() {
   const dispatch = useAppDispatch();
-  const { settings, categories, accounts, budgets, recurringRules, people, goals, loans } =
+  const { settings, categories, accounts, budgets, recurringRules, people, goals, loans, investments } =
     useAppSelector((state) => state.app);
   const lock = useLockConfig();
   const [clearing, setClearing] = useState(false);
@@ -77,6 +77,7 @@ export default function Settings() {
       </Group>
 
       <Group title="Plans">
+        <Row to="/investments" icon="trending_up" label="Investments" value={String(investments.length)} />
         <Row to="/goals" icon="savings" label="Goals" value={String(goals.length)} />
         <Row to="/loans" icon="real_estate_agent" label="Loans" value={String(loans.length)} />
         <Row to="/calendar" icon="calendar_month" label="Bill calendar" />

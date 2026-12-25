@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 # Sync web assets and build a release APK signed with the shared android-signing key.
 #
-# v0.1 was signed with this project's own key (android/spendt-release.keystore). Android only
-# accepts an update from a new key if the old one vouches for it, so the APK carries that proof
-# (android/signing-lineage.bin, no secrets). Android 8.1 and older only know the old key.
-# Both keys are therefore needed for every release.
+# Versions up to 0.4 were signed with keys whose passphrase was lost (see the android-signing
+# README). From 0.5 on, Gradle signs with the new shared key alone, so copies of 0.4 and
+# earlier have to be uninstalled once before installing.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT/android"
-OLD_PROPS="$ANDROID_DIR/keystore.properties"
-NEW_PROPS="${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
-LINEAGE="$ANDROID_DIR/signing-lineage.bin"
+PROPS="${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
 APK_RELEASE="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 APK_OUT="${SPENDT_RELEASE_APK_OUT:-$ANDROID_DIR/app/build/outputs/apk/release/SpendIt-release.apk}"
 
@@ -30,7 +27,6 @@ Options:
 
 Prerequisites:
   android-signing/restore.sh     # shared release key
-  android/keystore.properties    # the old key, restored with npm run cap:android:keystore:import
 
 Set SPENDT_JAVA_HOME to build with a specific JDK (needs Java 21).
 EOF
@@ -52,14 +48,8 @@ done
 require_android_sdk
 require_android_project
 
-prop() { sed -nE "s/^$2=//p" "$1" | tail -1; }
-
-if ! grep -q '^RELEASE_STORE_FILE=' "$NEW_PROPS" 2>/dev/null; then
+if ! grep -q '^RELEASE_STORE_FILE=' "$PROPS" 2>/dev/null; then
   echo "The shared release key isn't set up. Run restore.sh in the android-signing folder." >&2
-  exit 1
-fi
-if [[ ! -f "$OLD_PROPS" ]]; then
-  echo "Missing $OLD_PROPS. Without the old key, installed apps can't update." >&2
   exit 1
 fi
 
@@ -78,24 +68,11 @@ if [[ ! -f "$APK_RELEASE" ]]; then
   exit 1
 fi
 
-APKSIGNER="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -1)"
-# Passed through the environment so they never show up in the process list.
-OLD_STORE_PASS="$(prop "$OLD_PROPS" storePassword)"
-OLD_KEY_PASS="$(prop "$OLD_PROPS" keyPassword)"
-NEW_STORE_PASS="$(prop "$NEW_PROPS" RELEASE_STORE_PASSWORD)"
-NEW_KEY_PASS="$(prop "$NEW_PROPS" RELEASE_KEY_PASSWORD)"
-export OLD_STORE_PASS OLD_KEY_PASS NEW_STORE_PASS NEW_KEY_PASS
-OLD_KEY=(--ks "$ANDROID_DIR/$(prop "$OLD_PROPS" storeFile)" --ks-key-alias "$(prop "$OLD_PROPS" keyAlias)"
-  --ks-pass env:OLD_STORE_PASS --key-pass env:OLD_KEY_PASS)
-NEW_KEY=(--ks "$(prop "$NEW_PROPS" RELEASE_STORE_FILE)" --ks-key-alias "$(prop "$NEW_PROPS" RELEASE_KEY_ALIAS)"
-  --ks-pass env:NEW_STORE_PASS --key-pass env:NEW_KEY_PASS)
-
-if [[ ! -f "$LINEAGE" ]]; then
-  "$APKSIGNER" rotate --out "$LINEAGE" --old-signer "${OLD_KEY[@]}" --new-signer "${NEW_KEY[@]}"
-fi
-"$APKSIGNER" sign --lineage "$LINEAGE" --rotation-min-sdk-version 28 --out "$APK_OUT" \
-  "${OLD_KEY[@]}" --next-signer "${NEW_KEY[@]}" "$APK_RELEASE"
-"$APKSIGNER" verify "$APK_OUT"
+SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+# Windows only has apksigner.bat.
+APKSIGNER="$( (ls -d "$SDK"/build-tools/*/apksigner "$SDK"/build-tools/*/apksigner.bat 2>/dev/null || true) | sort -V | tail -1)"
+cp "$APK_RELEASE" "$APK_OUT"
+"$APKSIGNER" verify --print-certs "$APK_OUT" | grep -E "Signer #1 certificate (DN|SHA-256)"
 
 echo ""
 echo "Signed release APK:"

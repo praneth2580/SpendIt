@@ -1,0 +1,1 @@
+var e=class{async syncRecurringSchedule(){}async syncSmsSettings(){}async syncBudgetWidget(){}async syncTodayWidget(){}async syncBillsWidget(){}async openExactAlarmSettings(){}};export{e as SpendtBackgroundWeb};

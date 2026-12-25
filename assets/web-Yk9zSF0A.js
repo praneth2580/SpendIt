@@ -1,1 +1,0 @@
-import{t as e}from"./index-BMWGXRyr.js";var t=class extends e{async checkPermissions(){return{sms:`denied`}}async requestPermissions(){return{sms:`denied`}}async getPending(){return{messages:[]}}async finish(){}};export{t as UpiSmsWeb};

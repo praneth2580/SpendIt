@@ -122,6 +122,59 @@ export function LineChart({
   );
 }
 
+/** A ring of parts, with something in the middle. Parts under 1% still get a sliver. */
+export function Donut({
+  parts,
+  size = 160,
+  thickness = 18,
+  label,
+  children,
+}: {
+  parts: { value: number; color: string }[];
+  size?: number;
+  thickness?: number;
+  /** Read aloud instead of the drawing */
+  label: string;
+  children?: React.ReactNode;
+}) {
+  const total = parts.reduce((sum, p) => sum + Math.max(0, p.value), 0);
+  const radius = (size - thickness) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const gap = parts.length > 1 ? 2 : 0;
+  let offset = 0;
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--bg-surface-2)" strokeWidth={thickness} />
+        {total > 0
+          ? parts.map((part, i) => {
+              const length = Math.max(1.5, (Math.max(0, part.value) / total) * circumference - gap);
+              const dash = `${length} ${circumference - length}`;
+              const circle = (
+                <circle
+                  key={i}
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={radius}
+                  fill="none"
+                  stroke={part.color}
+                  strokeWidth={thickness}
+                  strokeDasharray={dash}
+                  strokeDashoffset={-offset}
+                />
+              );
+              offset += (Math.max(0, part.value) / total) * circumference;
+              return circle;
+            })
+          : null}
+      </svg>
+      {children ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</div>
+      ) : null}
+    </div>
+  );
+}
+
 export function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted">

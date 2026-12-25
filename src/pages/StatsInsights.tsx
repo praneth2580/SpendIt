@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import PageHeader from '../components/PageHeader';
-import Button from '../components/ui/Button';
 import { parseDay, toDay } from '../lib/loans';
 import { getMonthLabel, getMonthStart } from '../lib/month';
 import { printPage } from '../lib/print';
@@ -58,10 +57,16 @@ export default function StatsInsights() {
           title="Insights"
           actions={
             view !== 'trends' ? (
-              <Button size="sm" variant="secondary" disabled={printing} onClick={() => void savePdf()}>
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">picture_as_pdf</span>
-                Save PDF
-              </Button>
+              <button
+                type="button"
+                disabled={printing}
+                onClick={() => void savePdf()}
+                aria-label="Save as PDF"
+                title="Save as PDF"
+                className="h-11 w-11 shrink-0 rounded-full flex items-center justify-center text-fg hover:bg-surface disabled:opacity-50"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined">picture_as_pdf</span>
+              </button>
             ) : null
           }
         />
@@ -71,22 +76,25 @@ export default function StatsInsights() {
         <h1 className="page-title">{view === 'year' ? `${year} in review` : getMonthLabel(month)}</h1>
       </div>
 
-      <div className="flex p-1 rounded-xl bg-surface print:hidden" role="tablist" aria-label="Report">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            role="tab"
-            aria-selected={view === v.id}
-            onClick={() => go({ view: v.id })}
-            className={clsx(
-              'flex-1 h-10 rounded-lg text-[15px] font-semibold transition-colors',
-              view === v.id ? 'bg-brand-muted text-brand' : 'text-muted',
-            )}
-          >
-            {v.label}
-          </button>
-        ))}
+      {/* Stays under the header while a long report scrolls by. */}
+      <div className="sticky top-[var(--safe-top)] z-30 -mx-4 -my-2 bg-app px-4 py-2 md:static md:m-0 md:p-0 print:hidden">
+        <div className="flex p-1 rounded-xl bg-surface" role="tablist" aria-label="Report">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => go({ view: v.id })}
+              className={clsx(
+                'flex-1 h-10 rounded-lg text-[15px] font-semibold transition-colors',
+                view === v.id ? 'bg-brand-muted text-brand' : 'text-muted',
+              )}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {view === 'month' ? (

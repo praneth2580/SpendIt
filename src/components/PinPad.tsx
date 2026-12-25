@@ -10,11 +10,13 @@ type PinPadProps = {
   extraKey?: { icon: string; label: string; onPress: () => void };
   error?: string | null;
   disabled?: boolean;
+  /** Sitting on a card or sheet rather than the page, so keys need a different shade to show */
+  onSurface?: boolean;
 };
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
-export default function PinPad({ value, onChange, length, extraKey, error, disabled }: PinPadProps) {
+export default function PinPad({ value, onChange, length, extraKey, error, disabled, onSurface = false }: PinPadProps) {
   const press = (digit: string) => {
     if (!disabled && value.length < length) onChange(value + digit);
   };
@@ -32,10 +34,16 @@ export default function PinPad({ value, onChange, length, extraKey, error, disab
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const key = 'h-16 rounded-2xl text-[1.625rem] font-semibold text-fg active:bg-surface-2 disabled:opacity-40';
+  // Round keys the size of a phone dialler's, shrinking only on very short screens.
+  const shape =
+    'flex h-[min(5.25rem,12dvh)] w-[min(5.25rem,12dvh)] items-center justify-center rounded-full ' +
+    'text-[2rem] font-medium transition-transform active:scale-95 disabled:opacity-40';
+  const key = clsx(shape, 'text-fg', onSurface ? 'bg-surface-2 active:bg-border' : 'bg-surface active:bg-surface-2');
+  // No circle on keys that aren't digits.
+  const plainKey = clsx(shape, onSurface ? 'active:bg-surface-2' : 'active:bg-surface');
 
   return (
-    <div className="flex w-full max-w-xs flex-col items-center gap-6">
+    <div className="flex w-full max-w-sm flex-col items-center gap-6">
       <div
         className="flex h-6 items-center gap-4"
         role="status"
@@ -45,7 +53,7 @@ export default function PinPad({ value, onChange, length, extraKey, error, disab
           <span
             key={i}
             className={clsx(
-              'h-3.5 w-3.5 rounded-full border-2',
+              'h-4 w-4 rounded-full border-2 transition-colors',
               i < value.length ? 'border-brand bg-brand' : 'border-subtle',
             )}
           />
@@ -54,7 +62,7 @@ export default function PinPad({ value, onChange, length, extraKey, error, disab
       <p role="alert" className="-mt-3 h-5 text-[14px] text-danger">
         {error ?? ''}
       </p>
-      <div className="grid w-full grid-cols-3 gap-2">
+      <div className="grid w-full grid-cols-3 justify-items-center gap-x-6 gap-y-4">
         {KEYS.map((digit) => (
           <button key={digit} type="button" className={key} disabled={disabled} onClick={() => press(digit)}>
             {digit}
@@ -64,10 +72,10 @@ export default function PinPad({ value, onChange, length, extraKey, error, disab
           <button
             type="button"
             aria-label={extraKey.label}
-            className={clsx(key, 'flex items-center justify-center text-brand')}
+            className={clsx(plainKey, 'text-brand')}
             onClick={extraKey.onPress}
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[30px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[32px]">
               {extraKey.icon}
             </span>
           </button>
@@ -80,11 +88,11 @@ export default function PinPad({ value, onChange, length, extraKey, error, disab
         <button
           type="button"
           aria-label="Delete digit"
-          className={clsx(key, 'flex items-center justify-center')}
+          className={clsx(plainKey, 'text-fg')}
           disabled={disabled || value.length === 0}
           onClick={back}
         >
-          <span aria-hidden="true" className="material-symbols-outlined text-[26px]">backspace</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[28px]">backspace</span>
         </button>
       </div>
     </div>

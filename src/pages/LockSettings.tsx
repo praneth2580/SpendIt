@@ -181,6 +181,7 @@ export default function LockSettings() {
             length={step.kind === 'repeat' ? step.first.length : length}
             error={error}
             disabled={busy}
+            onSurface
           />
           {step.kind === 'new' ? (
             <Button fullWidth disabled={pin.length < MIN_DIGITS} onClick={() => void submit(pin)}>

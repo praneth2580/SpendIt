@@ -4,6 +4,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import ThemeToggle from '../components/ui/ThemeToggle';
+import { useLockConfig } from '../lib/appLock';
 import { isAndroid } from '../lib/capacitor';
 import { stopSync, useSyncStatus } from '../lib/sync';
 import { clearAppData, updateSettings } from '../store/appSlice';
@@ -40,9 +41,9 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 export default function Settings() {
   const dispatch = useAppDispatch();
-  const { settings, categories, accounts, budgets, recurringRules, people } = useAppSelector(
-    (state) => state.app,
-  );
+  const { settings, categories, accounts, budgets, recurringRules, people, goals, loans } =
+    useAppSelector((state) => state.app);
+  const lock = useLockConfig();
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const sync = useSyncStatus();
@@ -69,6 +70,12 @@ export default function Settings() {
         <Row to="/settings/budgets" icon="savings" label="Budgets" value={String(budgets.length)} />
         <Row to="/settings/recurring" icon="event_repeat" label="Recurring" value={String(recurringRules.length)} />
         <Row to="/people" icon="group" label="People" value={String(people.length)} />
+      </Group>
+
+      <Group title="Plans">
+        <Row to="/goals" icon="savings" label="Goals" value={String(goals.length)} />
+        <Row to="/loans" icon="real_estate_agent" label="Loans" value={String(loans.length)} />
+        <Row to="/calendar" icon="calendar_month" label="Bill calendar" />
       </Group>
 
       <Group title="Automation">
@@ -98,6 +105,10 @@ export default function Settings() {
             </select>
           </label>
         </div>
+      </Group>
+
+      <Group title="Privacy">
+        <Row to="/settings/lock" icon="lock" label="App lock" value={lock ? 'On' : 'Off'} />
       </Group>
 
       <Group title="Your data">

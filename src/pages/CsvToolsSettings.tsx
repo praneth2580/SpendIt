@@ -197,6 +197,8 @@ export default function CsvToolsSettings() {
             }),
             settlesDebt: t.settlesDebt,
             offsetId: t.offsetId,
+            note: t.note,
+            tags: t.tags,
             refundLinks: t.refundLinks,
             refundKind: t.refundKind,
             paymentMethod: t.paymentMethod,

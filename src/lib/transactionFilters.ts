@@ -1,8 +1,17 @@
-import type { PaymentMethod, Person, Transaction, TransactionType } from '../store/types';
+import type {
+  Account,
+  Category,
+  PaymentMethod,
+  Person,
+  Transaction,
+  TransactionType,
+} from '../store/types';
+import { findBankOfAccount } from './banks';
 import { parsePaymentMethod } from './payment';
 import { getMonthStart } from './month';
 import { involvesPerson, personMatchesQuery } from './people';
 import { hasCategory } from './splits';
+import { normalizeTag } from './tags';
 
 export type DatePreset = 'all' | 'today' | 'week' | 'month' | 'last30' | 'custom';
 
@@ -21,6 +30,7 @@ export type TransactionFilters = {
   personId?: string;
   paymentMethod?: PaymentMethod;
   recurring?: 'all' | 'recurring' | 'nonrecurring';
+  tag?: string;
 };
 
 function clampNumber(value: number, min: number, max: number) {
@@ -98,6 +108,7 @@ export function parseTransactionFiltersFromSearchParams(
     personId: params.get('person') ?? undefined,
     paymentMethod: parsePaymentMethod(params.get('via')),
     recurring,
+    tag: normalizeTag(params.get('tag') ?? '') || undefined,
   };
 }
 
@@ -106,7 +117,7 @@ export function writeTransactionFiltersToSearchParams(
   filters: TransactionFilters,
 ) {
   const next = new URLSearchParams(params);
-  const clearKeys = ['preset', 'start', 'end', 'min', 'max', 'q', 'type', 'cat', 'acc', 'from', 'to', 'person', 'via', 'recurring'];
+  const clearKeys = ['preset', 'start', 'end', 'min', 'max', 'q', 'type', 'cat', 'acc', 'from', 'to', 'person', 'via', 'recurring', 'tag'];
   for (const key of clearKeys) next.delete(key);
 
   if (filters.preset && filters.preset !== 'all') next.set('preset', filters.preset);
@@ -129,6 +140,7 @@ export function writeTransactionFiltersToSearchParams(
   if (filters.personId) next.set('person', filters.personId);
   if (filters.paymentMethod) next.set('via', filters.paymentMethod);
   if (filters.recurring && filters.recurring !== 'all') next.set('recurring', filters.recurring);
+  if (filters.tag) next.set('tag', filters.tag);
   return next;
 }
 
@@ -229,17 +241,76 @@ export function sanitizeTransactionFilters(filters: TransactionFilters): Transac
   return next;
 }
 
+/** Names that searching can find a transaction by, besides its own text. */
+export type SearchContext = {
+  people: Person[];
+  categories: Category[];
+  accounts: Account[];
+};
+
+/** "₹1,200" or "499.5": a search for an amount. */
+function parseSearchAmount(word: string): number | undefined {
+  const cleaned = word.replace(/^[₹$€£]/, '').replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return undefined;
+  return Number(cleaned);
+}
+
+/**
+ * Every word has to be found somewhere: in the name, note, tags, category, account, bank,
+ * person, or as the amount. A number finds the same amount, paise or not ("499" finds 499.50).
+ */
+export function makeSearchMatcher(
+  query: string,
+  context: Partial<SearchContext> = {},
+): (tx: Transaction) => boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const { people = [], categories = [], accounts = [] } = context;
+  const categoryNames = new Map(categories.map((c) => [c.id, c.name.toLowerCase()]));
+  const accountNames = new Map(
+    accounts.map((a) => {
+      const bank = findBankOfAccount(a);
+      return [a.id, [a.name, bank?.name, bank?.short].filter(Boolean).join(' ').toLowerCase()];
+    }),
+  );
+  const checks = words.map((word) => {
+    const amount = parseSearchAmount(word);
+    const tag = word.startsWith('#') ? normalizeTag(word) : undefined;
+    const peopleIds = people.filter((p) => personMatchesQuery(p, word)).map((p) => p.id);
+    return (tx: Transaction, text: string) => {
+      if (tag !== undefined) return (tx.tags ?? []).some((t) => t.startsWith(tag));
+      if (amount !== undefined) {
+        const value = Math.abs(tx.amount);
+        if (Math.abs(value - amount) < 0.005 || (Number.isInteger(amount) && Math.floor(value) === amount)) {
+          return true;
+        }
+      }
+      return text.includes(word) || peopleIds.some((id) => involvesPerson(tx, id));
+    };
+  });
+  return (tx) => {
+    const text = [
+      tx.merchant,
+      tx.note,
+      ...(tx.tags ?? []).map((t) => `#${t}`),
+      tx.categoryId && categoryNames.get(tx.categoryId),
+      ...(tx.splits ?? []).map((s) => categoryNames.get(s.categoryId)),
+      ...[tx.accountId, tx.fromAccountId, tx.toAccountId].map((id) => id && accountNames.get(id)),
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .toLowerCase();
+    return checks.every((check) => check(tx, text));
+  };
+}
+
 export function applyTransactionFilters(
   transactions: Transaction[],
   filters: TransactionFilters,
-  people: Person[] = [],
+  context: Partial<SearchContext> = {},
 ): Transaction[] {
   const f = sanitizeTransactionFilters(filters);
 
-  const q = f.q?.toLowerCase();
-  const matchingPeople = new Set(
-    q ? people.filter((p) => personMatchesQuery(p, q)).map((p) => p.id) : [],
-  );
+  const matchesSearch = f.q ? makeSearchMatcher(f.q, context) : undefined;
   const min = f.amountMin;
   const max = f.amountMax;
 
@@ -268,11 +339,8 @@ export function applyTransactionFilters(
     if (f.toAccountId && tx.type === 'transfer' && tx.toAccountId !== f.toAccountId) return false;
     if ((f.fromAccountId || f.toAccountId) && tx.type !== 'transfer') return false;
 
-    if (q) {
-      const merchant = tx.merchant?.toLowerCase() ?? '';
-      const personMatches = [...matchingPeople].some((id) => involvesPerson(tx, id));
-      if (!merchant.includes(q) && !personMatches) return false;
-    }
+    if (f.tag && !(tx.tags ?? []).includes(f.tag)) return false;
+    if (matchesSearch && !matchesSearch(tx)) return false;
 
     const amountAbs = Math.abs(tx.amount);
     if (typeof min === 'number' && amountAbs < min) return false;

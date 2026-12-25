@@ -125,6 +125,8 @@ export const TRANSACTIONS_CSV_HEADERS = [
   'paidBy',
   'settlesDebt',
   'offsetId',
+  'note',
+  'tags',
 ] as const;
 
 export type TransactionsCsvHeader = (typeof TRANSACTIONS_CSV_HEADERS)[number];
@@ -153,6 +155,8 @@ export type TransactionImportPreview = {
     paidByName?: string;
     settlesDebt?: boolean;
     offsetId?: string;
+    note?: string;
+    tags?: string[];
   }>;
   skippedExisting: number;
   skippedInvalid: number;
@@ -254,6 +258,8 @@ export function exportTransactionsCsv(
     paidby: tx.paidById ? (personById.get(tx.paidById) ?? '') : '',
     settlesdebt: tx.settlesDebt ? 'yes' : '',
     offsetid: tx.offsetId ?? '',
+    note: tx.note ?? '',
+    tags: (tx.tags ?? []).join(' '),
   }));
 
   return toCsv([...TRANSACTIONS_CSV_HEADERS], rows);

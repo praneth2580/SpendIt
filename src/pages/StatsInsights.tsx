@@ -12,9 +12,11 @@ import {
 } from '../lib/aggregates';
 import { dayOfMonth, getMonthEnd, getMonthLabel, getMonthStart } from '../lib/month';
 import { formatCurrency } from '../lib/format';
+import { summarizeTags } from '../lib/tags';
 import { useAppSelector } from '../store/hooks';
 
 const MONTHS_SHOWN = 6;
+const TAGS_SHOWN = 8;
 
 const ymd = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -31,6 +33,7 @@ export default function StatsInsights() {
   const month = monthAt(monthsAgo);
   const startsOnFirst = month.getDate() === 1;
   const name = (date: Date) => getMonthLabel(date, 'name');
+  const tags = useMemo(() => summarizeTags(transactions), [transactions]);
 
   // One spare month so the oldest bar still has something to compare with.
   const history = useMemo(() => {
@@ -181,6 +184,40 @@ export default function StatsInsights() {
             )}
           </Card>
         </section>
+
+        {tags.length > 0 ? (
+          <section>
+            <h2 className="text-h2 font-semibold text-fg px-1 mb-2">Tags</h2>
+            <Card padding="none" className="p-2">
+              <ul>
+                {tags.slice(0, TAGS_SHOWN).map((summary) => (
+                  <li key={summary.tag}>
+                    <Link
+                      to={`/transactions?tag=${encodeURIComponent(summary.tag)}`}
+                      className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2"
+                    >
+                      <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-muted">
+                        sell
+                      </span>
+                      <span className="min-w-0 flex-1 text-[16px] text-fg font-medium truncate">
+                        #{summary.tag}
+                      </span>
+                      <span className="text-muted text-[14px]">
+                        {summary.count} {summary.count === 1 ? 'entry' : 'entries'}
+                      </span>
+                      <span className="w-24 text-right text-[16px] text-fg font-semibold tabular-nums">
+                        {money(summary.spent)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            <p className="text-muted text-[14px] px-1 mt-2">
+              All time, so a trip counts in full even if it crossed months.
+            </p>
+          </section>
+        ) : null}
       </div>
     </div>
   );

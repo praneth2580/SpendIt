@@ -39,6 +39,10 @@ import { resolveSplits, type SplitDraft } from '../lib/splits';
 import CategoryForm from '../components/CategoryForm';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import Button from '../components/ui/Button';
+import TagInput from '../components/TagInput';
+import { PhotoButtons } from '../components/ReceiptPhotos';
+import { addReceipt } from '../lib/receipts';
+import { addTags, takeTags } from '../lib/tags';
 
 /** What the lower half of the screen is showing. */
 type Panel =
@@ -50,7 +54,8 @@ type Panel =
   | 'method'
   | 'refund'
   | 'split'
-  | 'share';
+  | 'share'
+  | 'note';
 
 const TYPES = ['expense', 'income', 'transfer'] as const;
 
@@ -105,6 +110,10 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
   const [dateLocal, setDateLocal] = useState('');
   const [splitDrafts, setSplitDrafts] = useState<SplitDraft[]>([]);
   const [shareDraft, setShareDraft] = useState<ShareDraft>(NO_SHARES);
+  const [memo, setMemo] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  /** Receipt photos, saved once the transaction is */
+  const [photos, setPhotos] = useState<File[]>([]);
   const { categories, accounts, settings, transactions, people } = useAppSelector(
     (state) => state.app,
   );
@@ -196,8 +205,11 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
     setSaving(true);
 
     const id = uuidv4();
+    // "Dinner #goa" is named Dinner and tagged goa.
+    const named = takeTags(note);
+    const allTags = addTags(tags, ...named.tags);
     const merchant =
-      note.trim() ||
+      named.text ||
       (type === 'transfer'
         ? 'Transfer'
         : type === 'income'
@@ -244,6 +256,8 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                   amount: row.amount,
                 }))
               : undefined,
+          note: memo.trim() || undefined,
+          tags: allTags.length > 0 ? allTags : undefined,
         }),
       ).unwrap();
     } catch {
@@ -251,6 +265,10 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
       setSaving(false);
       setFailed(true);
       return;
+    }
+    // The entry is saved either way; a photo can be added again on its page.
+    for (const photo of photos) {
+      await addReceipt(id, photo).catch((error) => console.warn('[receipts] add failed', error));
     }
 
     announceSaved({
@@ -346,6 +364,17 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
       </span>
       <span className="truncate">{label}</span>
     </button>
+  );
+
+  const noteChip = detail(
+    'note',
+    'sell',
+    tags.length > 0
+      ? `#${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ''}`
+      : photos.length > 0
+        ? 'Receipt'
+        : 'Note',
+    Boolean(memo.trim() || tags.length > 0 || photos.length > 0),
   );
 
   return (
@@ -558,6 +587,46 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                   refundDrafts.length > 0,
                 )
               : null}
+            {noteChip}
+          </div>
+        ) : (
+          <div className="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Details">
+            {noteChip}
+          </div>
+        )}
+
+        {panel === 'note' ? (
+          <div className="flex flex-col gap-4">
+            <div>
+              <label className="section-label mb-2 block" htmlFor="quick-note">
+                Note
+              </label>
+              <textarea
+                id="quick-note"
+                value={memo}
+                onChange={(event) => setMemo(event.target.value)}
+                rows={2}
+                className="input-field !h-auto py-3"
+                placeholder="Anything to remember about it"
+              />
+            </div>
+            <TagInput value={tags} onChange={setTags} />
+            <div>
+              <p className="section-label mb-2">Receipt</p>
+              <PhotoButtons onFiles={(files) => setPhotos((current) => [...current, ...files])} />
+              {photos.length > 0 ? (
+                <p className="mt-2 flex items-center gap-2 text-[14px] text-fg">
+                  {photos.length === 1 ? '1 photo' : `${photos.length} photos`} added
+                  <button
+                    type="button"
+                    onClick={() => setPhotos([])}
+                    className="py-1 text-[14px] font-semibold text-brand"
+                  >
+                    Remove
+                  </button>
+                </p>
+              ) : null}
+            </div>
           </div>
         ) : null}
 

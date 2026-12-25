@@ -1,6 +1,7 @@
 import { parseCsv, parseNamedAmounts, parseRefundLinks, type CsvRow } from '../csv';
 import { parsePaymentMethod, parseRefundKind } from '../payment';
 import type { TransactionType } from '../../store/types';
+import { addTags } from '../tags';
 import {
   defaultIconColorForType,
   defaultIconForType,
@@ -72,6 +73,10 @@ export const spendtAdapter: ImportAdapter = {
       const recurringRuleId = rowGet(row, 'recurringruleid') || undefined;
 
       const offsetId = rowGet(row, 'offsetid') || undefined;
+      // A note column only counts as one when there is also a name column.
+      const note = rowGet(row, 'merchant') ? rowGet(row, 'note') || undefined : undefined;
+      const tags = addTags([], ...rowGet(row, 'tags').split(/[\s,;]+/));
+      const extras = { note, tags: tags.length > 0 ? tags : undefined };
       const paidByName = type === 'expense' ? rowGet(row, 'paidby') || undefined : undefined;
 
       if (type === 'transfer') {
@@ -93,6 +98,7 @@ export const spendtAdapter: ImportAdapter = {
           personName: rowGet(row, 'person') || undefined,
           settlesDebt: rowGet(row, 'settlesdebt') === 'yes' || undefined,
           offsetId,
+          ...extras,
         });
         continue;
       }
@@ -125,6 +131,7 @@ export const spendtAdapter: ImportAdapter = {
         shares: type === 'expense' ? parseNamedAmounts(rowGet(row, 'shares')) : undefined,
         paidByName,
         offsetId,
+        ...extras,
       });
     }
 

@@ -16,6 +16,7 @@ import { getMonthLabel } from '../lib/month';
 import { formatCurrency } from '../lib/format';
 import { daysBetween } from '../lib/recurring';
 import { getUnpaidCardBills } from '../lib/cardBills';
+import { getGoalProgress } from '../lib/goals';
 import { updateSettings } from '../store/appSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 
@@ -41,9 +42,8 @@ function SectionTitle({ title, to, action }: { title: string; to: string; action
 }
 
 export default function Dashboard() {
-  const { user, transactions, settings, accounts, budgets, recurringRules } = useAppSelector(
-    (state) => state.app,
-  );
+  const { user, transactions, settings, accounts, budgets, recurringRules, goals } =
+    useAppSelector((state) => state.app);
   const rowProps = useTransactionRow();
   const currency = settings.currency;
   const money = (value: number) => formatCurrency(value, currency, { maximumFractionDigits: 0 });
@@ -115,6 +115,30 @@ export default function Dashboard() {
             </section>
           ) : null}
 
+          {goals.length > 0 ? (
+            <section>
+              <SectionTitle title="Goals" to="/goals" action="See all" />
+              <Card>
+                <ul className="flex flex-col gap-4">
+                  {goals.slice(0, 3).map((goal) => {
+                    const progress = getGoalProgress(goal, accounts);
+                    return (
+                      <li key={goal.id}>
+                        <span className="flex items-baseline justify-between gap-3 mb-1.5">
+                          <span className="text-fg text-[16px] font-medium truncate">{goal.name}</span>
+                          <span className="shrink-0 text-[15px] tabular-nums text-muted">
+                            {money(progress.saved)} of {money(goal.target)}
+                          </span>
+                        </span>
+                        <BudgetBar spent={Math.min(progress.saved, goal.target)} limit={goal.target} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            </section>
+          ) : null}
+
           <section>
             <SectionTitle title="Balance" to="/settings/accounts" action="Accounts" />
             <Card>
@@ -148,7 +172,7 @@ export default function Dashboard() {
         <div className="min-w-0 flex flex-col gap-6">
           {upcoming.length + cardBills.length + noticed > 0 ? (
             <section>
-              <SectionTitle title="Coming up" to="/settings/recurring" action="See all" />
+              <SectionTitle title="Coming up" to="/calendar" action="Calendar" />
               <Card>
                 <ul className="flex flex-col gap-3">
                   {cardBills.map((bill) => (

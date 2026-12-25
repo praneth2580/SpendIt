@@ -3,6 +3,7 @@ import { useRecurringBackground } from '../hooks/useRecurringBackground';
 import { useAutoBackup } from '../hooks/useAutoBackup';
 import { useBudgetWidget } from '../hooks/useBudgetWidget';
 import { useDriveSync } from '../hooks/useDriveSync';
+import { useBillReminders } from '../hooks/useBillReminders';
 import { useUpiSmsListener } from '../hooks/useUpiSmsListener';
 import TopAppBar from './TopAppBar';
 import BottomNavBar from './BottomNavBar';
@@ -17,6 +18,7 @@ export default function Layout() {
   useBudgetWidget();
   useAutoBackup();
   useDriveSync();
+  useBillReminders();
 
   return (
     <div className="relative min-h-screen bg-app text-fg">

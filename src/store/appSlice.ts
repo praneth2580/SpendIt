@@ -25,7 +25,10 @@ import { involvesPerson } from '../lib/people';
 import { withRollover } from '../lib/rollover';
 import {
   clearDatabase,
+  deleteReceiptsOf,
   deleteStoredBudget,
+  deleteStoredGoal,
+  deleteStoredLoan,
   deleteStoredPerson,
   deleteStoredTransaction,
   deleteRecurringRule,
@@ -35,7 +38,10 @@ import {
   saveBudget,
   saveCategory,
   saveExtractionRules,
+  saveGoal,
+  saveLoan,
   savePerson,
+  sortByCreated,
   saveRecurringRule,
   saveSettings,
   saveSmsDedupeKeys,
@@ -49,6 +55,8 @@ import type {
   Budget,
   Category,
   ExtractionRule,
+  Goal,
+  Loan,
   NewAccount,
   NewBudget,
   NewCategory,
@@ -161,6 +169,8 @@ const initialState: AppDataState = {
   processedSmsKeys: [],
   extractionRules: [],
   recurringRules: [],
+  goals: [],
+  loans: [],
 };
 
 async function loadAppState() {
@@ -179,6 +189,8 @@ async function loadAppState() {
     recurringRules: data.recurringRules ?? [],
     pendingUpiImport: null as PendingUpiImport | null,
     pendingRecurringQueue: data.pendingRecurring ?? [],
+    goals: data.goals,
+    loans: data.loans,
   };
 }
 
@@ -552,6 +564,7 @@ export const deleteTransaction = createAsyncThunk(
     );
 
     for (const removedId of removed) await deleteStoredTransaction(removedId);
+    await deleteReceiptsOf(removed);
     await saveTransactions(nextTransactions.filter((t) => changedIds.includes(t.id)));
     await saveAllCategories(nextState.categories);
 
@@ -971,6 +984,71 @@ export const removeRecurringRule = createAsyncThunk(
   },
 );
 
+export type GoalUpsert = Omit<Goal, 'id' | 'createdAt'> & { id?: string };
+
+export const upsertGoal = createAsyncThunk(
+  'app/upsertGoal',
+  async (payload: GoalUpsert, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const existing = state.app.goals.find((g) => g.id === payload.id);
+    const goal: Goal = {
+      ...payload,
+      id: existing?.id ?? uuidv4(),
+      name: payload.name.trim(),
+      target: Math.abs(payload.target),
+      targetDate: payload.targetDate || undefined,
+      accountId: payload.accountId || undefined,
+      contributions: payload.contributions?.length ? payload.contributions : undefined,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+    };
+    await saveGoal(goal);
+    return sortByCreated([...state.app.goals.filter((g) => g.id !== goal.id), goal]);
+  },
+);
+
+export const removeGoal = createAsyncThunk(
+  'app/removeGoal',
+  async (id: string, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    await deleteStoredGoal(id);
+    return state.app.goals.filter((g) => g.id !== id);
+  },
+);
+
+export type LoanUpsert = Omit<Loan, 'id' | 'createdAt'> & { id?: string };
+
+export const upsertLoan = createAsyncThunk(
+  'app/upsertLoan',
+  async (payload: LoanUpsert, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const existing = state.app.loans.find((l) => l.id === payload.id);
+    const loan: Loan = {
+      ...payload,
+      id: existing?.id ?? uuidv4(),
+      name: payload.name.trim(),
+      lender: payload.lender?.trim() || undefined,
+      principal: Math.abs(payload.principal),
+      annualRate: Math.max(0, payload.annualRate),
+      tenureMonths: Math.max(1, Math.round(payload.tenureMonths)),
+      emi: payload.emi && payload.emi > 0 ? payload.emi : undefined,
+      recurringRuleId: payload.recurringRuleId || undefined,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+    };
+    await saveLoan(loan);
+    return sortByCreated([...state.app.loans.filter((l) => l.id !== loan.id), loan]);
+  },
+);
+
+/** Its recurring payment stays; the payments already made are real spending. */
+export const removeLoan = createAsyncThunk(
+  'app/removeLoan',
+  async (id: string, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    await deleteStoredLoan(id);
+    return state.app.loans.filter((l) => l.id !== id);
+  },
+);
+
 const appSlice = createSlice({
   name: 'app',
   initialState,
@@ -1083,7 +1161,19 @@ const appSlice = createSlice({
       .addCase(refreshRecurring.fulfilled, (state, action) => ({
         ...state,
         ...action.payload,
-      }));
+      }))
+      .addCase(upsertGoal.fulfilled, (state, action) => {
+        state.goals = action.payload;
+      })
+      .addCase(removeGoal.fulfilled, (state, action) => {
+        state.goals = action.payload;
+      })
+      .addCase(upsertLoan.fulfilled, (state, action) => {
+        state.loans = action.payload;
+      })
+      .addCase(removeLoan.fulfilled, (state, action) => {
+        state.loans = action.payload;
+      });
   },
 });
 

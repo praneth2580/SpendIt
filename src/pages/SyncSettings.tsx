@@ -5,6 +5,7 @@ import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import { connectSync, disconnectSync, syncNow, useSyncStatus } from '../lib/sync';
 import { getSyncAvailability } from '../lib/sync/googleAuth';
+import { allowLeaving } from '../lib/appLock';
 
 function dayAndTime(ms: number): string {
   return new Date(ms).toLocaleString('en-GB', {
@@ -23,6 +24,8 @@ export default function SyncSettings() {
   const [confirmStop, setConfirmStop] = useState(false);
 
   const run = async (task: () => Promise<unknown>) => {
+    // Google's sign-in opens on top of the app.
+    allowLeaving();
     setBusy(true);
     setProblem(null);
     try {

@@ -10,8 +10,9 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 ### Daily use
 
 - **Dashboard** — net worth, monthly budget progress, category breakdown, active budget cards, recent transactions
-- **Transactions** — searchable history of income, expenses, and transfers; filters by category, account, date, and type
+- **Transactions** — history of income, expenses, and transfers; one search box finds names, notes, #tags, amounts, categories, accounts, banks and people; filters by category, account, date, type and tag
 - **Transaction detail** — edit amount, merchant, date, category, and accounts after the fact
+- **Notes, tags & receipts** — a note, tags like #goa-trip (also typed straight into the name), and receipt photos on any entry; Insights totals each tag
 - **People & refunds** — record who sent or received money; link a refund or a friend's repayment (full, partial, or split) to the original expenses so spending shows the final cost
 - **Share with people** — record what others owe you or what a friend paid for you, settle up, and send a ready-made WhatsApp reminder yourself
 - **Split categories** — put parts of one payment in other categories
@@ -25,6 +26,9 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 - **Categories & accounts** — icons, colors, per-category monthly budgets, and starting balances from Settings
 - **Recurring payments** — daily, weekly, or monthly rules that auto-generate transactions when due (on app open); repeat payments and price changes are pointed out
 - **Month start day** — optionally run budgets, Home and Insights from payday to payday
+- **Savings goals** — a target and an optional date; progress from an account's balance or money added by hand, and how much to put aside each month
+- **Loans & EMIs** — amount still owed, interest paid, EMIs left and the end date; optionally records each EMI as a recurring payment
+- **Bill calendar** — recurring payments, card bills and EMIs by day, with reminders before they are due (Android)
 
 ### Import, export & backup
 
@@ -35,8 +39,10 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 ### Platform
 
 - **Themes** — dark, light, or system preference
+- **App lock** — a PIN when opening the app, with fingerprint or face unlock on Android; kept on the device only
 - **PWA** — installable, offline-capable, auto-updating service worker
-- **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply); remembers your corrections, keeps card bills, ATM cash and own transfers out of spending, and shows card due dates
+- **Android (native)** — optional UPI/bank SMS auto-import with configurable extraction rules (confirm or auto-apply); remembers your corrections, keeps card bills, ATM cash and own transfers out of spending, and shows card due dates; pick the category right on the payment's notification
+- **Home screen widgets** — quick add, budget per day, spent today, and upcoming bills
 - **Automation** — deep links for Quick Add (e.g. MacroDroid / Tasker); query params for amount, merchant, category, account, and type
 
 ## Tech stack
@@ -166,6 +172,10 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/settings/csv` | CSV import & export |
 | `/settings/backup` | Full JSON backup & restore |
 | `/settings/sync` | Google Drive sync |
+| `/settings/lock` | App lock |
+| `/goals` | Savings goals |
+| `/loans` | Loans and EMIs |
+| `/calendar` | Bill calendar and reminders |
 
 ### Deep links (Quick Add)
 
@@ -192,7 +202,7 @@ Without a web client id the browser version hides the Connect button. iOS isn't 
 
 ## Data & privacy
 
-All financial data lives in **IndexedDB** on the device. Nothing is sent to a server unless you turn on Google Drive sync. Export CSV or JSON backups anytime. Clearing app data in Settings wipes the local database and re-seeds default content.
+All financial data lives in **IndexedDB** on the device. Nothing is sent to a server unless you turn on Google Drive sync. Export CSV or JSON backups anytime. Receipt photos stay on the device and in JSON backups; they aren't synced. Clearing app data in Settings wipes the local database and re-seeds default content.
 
 Supported currencies: **USD**, **EUR**, **GBP**, **INR**.
 

@@ -30,6 +30,8 @@ import { resolveShares, toShareDraft, type ShareDraft } from '../lib/debts';
 import { resolveSplits, toSplitDrafts, type SplitDraft } from '../lib/splits';
 import type { PaymentMethod, RefundKind } from '../store/types';
 import PickerTile, { PickerRail } from '../components/PickerTile';
+import ReceiptPhotos from '../components/ReceiptPhotos';
+import TagInput from '../components/TagInput';
 
 export default function TransactionDetail() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +54,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const [type, setType] = useState<'expense' | 'income' | 'transfer' | null>(null);
   const [amount, setAmount] = useState<string | null>(null);
   const [merchant, setMerchant] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [tags, setTags] = useState<string[] | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [fromAccountId, setFromAccountId] = useState<string | null>(null);
@@ -75,6 +79,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
     amount ??
     (transaction ? String(Math.abs(transaction.amount)) : '');
   const resolvedMerchant = merchant ?? transaction?.merchant ?? '';
+  const resolvedNote = note ?? transaction?.note ?? '';
+  const resolvedTags = tags ?? transaction?.tags ?? [];
   const resolvedCategoryId =
     categoryId ?? transaction?.categoryId ?? '';
   const resolvedAccountId =
@@ -223,6 +229,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 }))
               : undefined,
           createdAt: fromDatetimeLocalValue(resolvedCreatedAt),
+          note: resolvedNote.trim() || undefined,
+          tags: resolvedTags.length > 0 ? resolvedTags : undefined,
         }),
       ).unwrap();
       navigate('/transactions');
@@ -332,6 +340,22 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 placeholder="Where or what?"
               />
             </div>
+
+            <div>
+              <label className="section-label mb-2 block" htmlFor="tx-note">
+                Note
+              </label>
+              <textarea
+                id="tx-note"
+                value={resolvedNote}
+                onChange={(event) => setNote(event.target.value)}
+                rows={2}
+                className="input-field !h-auto !bg-surface py-3"
+                placeholder="Anything to remember about it"
+              />
+            </div>
+
+            <TagInput value={resolvedTags} onChange={setTags} fieldClassName="bg-surface" />
 
             <div>
               <label className="section-label mb-2 block" htmlFor="tx-date">
@@ -532,6 +556,8 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 refundId={transaction.id}
               />
             ) : null}
+
+            <ReceiptPhotos transactionId={transaction.id} />
 
             <div className="sticky bottom-0 -mx-4 bg-app px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2 md:static md:mx-0 md:px-0">
               {refundConflict ? (

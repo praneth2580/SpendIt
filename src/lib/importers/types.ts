@@ -26,6 +26,8 @@ export type NormalizedImportTx = {
   paidByName?: string;
   settlesDebt?: boolean;
   offsetId?: string;
+  note?: string;
+  tags?: string[];
 };
 
 export type AdapterParseResult = {

@@ -89,9 +89,17 @@ export default function Transactions() {
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   const filtered = useMemo(
-    () => applyTransactionFilters(transactions, activeFilters, people),
-    [transactions, activeFilters, people],
+    () => applyTransactionFilters(transactions, activeFilters, { people, categories, accounts }),
+    [transactions, activeFilters, people, categories, accounts],
   );
+  const tagSpent = useMemo(() => {
+    if (!activeFilters.tag) return 0;
+    const refunded = getRefundedByExpense(transactions);
+    return filtered.reduce(
+      (total, tx) => total + (tx.type === 'expense' ? getNetExpense(tx, refunded) : 0),
+      0,
+    );
+  }, [activeFilters.tag, filtered, transactions]);
   const months = useMemo(() => groupByMonthAndDay(filtered.slice(0, limit)), [filtered, limit]);
   // Totals cover the whole month, even when some of its rows are not loaded yet.
   const monthTotals = useMemo(() => {
@@ -152,7 +160,7 @@ export default function Transactions() {
                 const q = event.target.value;
                 applyFilters((current) => ({ ...current, q }));
               }}
-              placeholder="Search names and people"
+              placeholder="Search names, notes, #tags, amounts"
               aria-label="Search transactions"
               className="input-field !bg-surface !pl-11"
             />
@@ -199,6 +207,27 @@ export default function Transactions() {
             );
           })}
         </div>
+        {activeFilters.tag ? (
+          <div className="flex items-center gap-3 rounded-xl bg-brand-muted px-3 py-2">
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-brand">sell</span>
+            <p className="min-w-0 flex-1 text-[15px] text-fg">
+              <span className="font-semibold">#{activeFilters.tag}</span>
+              <span className="text-muted">
+                {' '}
+                · {filtered.length} {filtered.length === 1 ? 'entry' : 'entries'}
+                {tagSpent > 0 ? `, ${money(tagSpent)} spent` : ''}
+              </span>
+            </p>
+            <button
+              type="button"
+              aria-label={`Stop showing only #${activeFilters.tag}`}
+              onClick={() => applyFilters((current) => ({ ...current, tag: undefined }))}
+              className="-my-1 -mr-1 flex h-10 w-10 items-center justify-center rounded-full text-muted"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">close</span>
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {filtered.length === 0 ? (

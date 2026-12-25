@@ -16,6 +16,11 @@ import AccountsSettings from './pages/AccountsSettings';
 import CategoriesSettings from './pages/CategoriesSettings';
 import SmsSettings from './pages/SmsSettings';
 import SyncSettings from './pages/SyncSettings';
+import LockSettings from './pages/LockSettings';
+import Goals from './pages/Goals';
+import Loans from './pages/Loans';
+import BillCalendar from './pages/BillCalendar';
+import AppLockScreen from './components/AppLockScreen';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
 import Landing from './pages/Landing';
@@ -51,6 +56,10 @@ function AppRoutes() {
           <Route path="settings/csv" element={<CsvToolsSettings />} />
           <Route path="settings/backup" element={<BackupRestoreSettings />} />
           <Route path="settings/sync" element={<SyncSettings />} />
+          <Route path="settings/lock" element={<LockSettings />} />
+          <Route path="goals" element={<Goals />} />
+          <Route path="loans" element={<Loans />} />
+          <Route path="calendar" element={<BillCalendar />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
@@ -63,6 +72,7 @@ function App() {
     <BrowserRouter basename={getRouterBasename()}>
       <ThemeSync />
       <AppRoutes />
+      <AppLockScreen />
     </BrowserRouter>
   );
 }

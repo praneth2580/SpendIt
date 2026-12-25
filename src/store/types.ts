@@ -68,6 +68,49 @@ export interface Transaction {
   settlesDebt?: boolean;
   /** Two entries with the same id cancel out what two people owed each other. No account. */
   offsetId?: string;
+  /** Free text, separate from the name */
+  note?: string;
+  /** Lower case, without "#", e.g. "goa-trip" */
+  tags?: string[];
+}
+
+/** Money put aside for a goal by hand, or taken back out when negative. */
+export interface GoalContribution {
+  id: string;
+  /** yyyy-mm-dd */
+  date: string;
+  amount: number;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  target: number;
+  /** yyyy-mm-dd */
+  targetDate?: string;
+  /** Progress is this account's balance. Without one, contributions count. */
+  accountId?: string;
+  contributions?: GoalContribution[];
+  icon: string;
+  createdAt: string;
+}
+
+/** Money borrowed and paid back in equal monthly instalments. */
+export interface Loan {
+  id: string;
+  name: string;
+  lender?: string;
+  principal: number;
+  /** Percent a year */
+  annualRate: number;
+  tenureMonths: number;
+  /** yyyy-mm-dd */
+  firstEmiOn: string;
+  /** What the bank charges, when it isn't the worked-out amount */
+  emi?: number;
+  /** The recurring payment that records each EMI */
+  recurringRuleId?: string;
+  createdAt: string;
 }
 
 export interface CategorySplit {
@@ -152,6 +195,8 @@ export interface AppSettings {
   cardBills?: CardBill[];
   /** Suggestions the person said no to */
   hiddenSuggestions?: string[];
+  /** Days before a bill is due to send a reminder. Off when not set. */
+  billReminderDays?: number;
 }
 
 export type ExtractionTransactionType = 'any' | 'expense' | 'income';
@@ -295,6 +340,8 @@ export interface AppDataState {
   processedSmsKeys: string[];
   extractionRules: ExtractionRule[];
   recurringRules: RecurringRule[];
+  goals: Goal[];
+  loans: Loan[];
 }
 
 export type NewCategory = Omit<Category, 'id' | 'spent'>;

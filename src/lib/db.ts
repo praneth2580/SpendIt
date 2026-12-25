@@ -5,6 +5,8 @@ import type {
   Budget,
   Category,
   ExtractionRule,
+  Goal,
+  Loan,
   Person,
   RecurringRule,
   Transaction,
@@ -26,6 +28,16 @@ import { withRollover } from './rollover';
 
 const MAX_SMS_DEDUPE_KEYS = 500;
 const SYNC_BASE_KEY = 'syncBase';
+
+/** A photo of a receipt. Kept on this device and in backups, but not synced. */
+export interface Receipt {
+  id: string;
+  transactionId: string;
+  /** Image type, e.g. image/jpeg */
+  type: string;
+  data: Blob;
+  createdAt: string;
+}
 
 interface SpendtDB extends DBSchema {
   transactions: {
@@ -73,10 +85,23 @@ interface SpendtDB extends DBSchema {
     key: string;
     value: ExtractionRule;
   };
+  goals: {
+    key: string;
+    value: Goal;
+  };
+  loans: {
+    key: string;
+    value: Loan;
+  };
+  receipts: {
+    key: string;
+    value: Receipt;
+    indexes: { 'by-transaction': string };
+  };
 }
 
 const DB_NAME = 'spendt';
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 
 let dbPromise: Promise<IDBPDatabase<SpendtDB>> | null = null;
 
@@ -116,6 +141,19 @@ function ensureAllStores(db: IDBPDatabase<SpendtDB>) {
 
   if (!db.objectStoreNames.contains('people')) {
     db.createObjectStore('people', { keyPath: 'id' });
+  }
+
+  if (!db.objectStoreNames.contains('goals')) {
+    db.createObjectStore('goals', { keyPath: 'id' });
+  }
+
+  if (!db.objectStoreNames.contains('loans')) {
+    db.createObjectStore('loans', { keyPath: 'id' });
+  }
+
+  if (!db.objectStoreNames.contains('receipts')) {
+    const receipts = db.createObjectStore('receipts', { keyPath: 'id' });
+    receipts.createIndex('by-transaction', 'transactionId');
   }
 }
 
@@ -271,13 +309,15 @@ export async function loadPersistedData() {
     // ignore — store may not exist on older DBs
   }
 
-  const [transactionsRaw, categoriesRaw, accounts, settingsRecord, recurringRules, people] = await Promise.all([
+  const [transactionsRaw, categoriesRaw, accounts, settingsRecord, recurringRules, people, goals, loans] = await Promise.all([
     db.getAllFromIndex('transactions', 'by-createdAt'),
     db.getAll('categories'),
     db.getAll('accounts'),
     db.get('settings', 'app'),
     db.getAll('recurringRules'),
     db.getAll('people'),
+    db.getAll('goals'),
+    db.getAll('loans'),
   ]);
 
   const categories: Category[] = categoriesRaw.map((c) => ({
@@ -327,6 +367,7 @@ export async function loadPersistedData() {
     monthStartDay: settings.monthStartDay,
     cardBills: settings.cardBills,
     hiddenSuggestions: settings.hiddenSuggestions,
+    billReminderDays: settings.billReminderDays,
   };
   setMonthStartDay(normalizedSettings.monthStartDay);
 
@@ -381,7 +422,13 @@ export async function loadPersistedData() {
     extractionRules: extractionRules.sort((a, b) => a.priority - b.priority),
     recurringRules: recurringResult.recurringRules,
     pendingRecurring,
+    goals: sortByCreated(goals),
+    loans: sortByCreated(loans),
   };
+}
+
+export function sortByCreated<T extends { createdAt: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function saveExtractionRules(rules: ExtractionRule[]) {
@@ -486,6 +533,88 @@ export async function deleteStoredBudget(id: string) {
   await db.delete('budgets', id);
 }
 
+export async function saveGoal(goal: Goal) {
+  const db = await getDb();
+  await db.put('goals', goal);
+}
+
+export async function deleteStoredGoal(id: string) {
+  const db = await getDb();
+  await db.delete('goals', id);
+}
+
+export async function saveLoan(loan: Loan) {
+  const db = await getDb();
+  await db.put('loans', loan);
+}
+
+export async function deleteStoredLoan(id: string) {
+  const db = await getDb();
+  await db.delete('loans', id);
+}
+
+export async function loadReceipts(transactionId: string): Promise<Receipt[]> {
+  const db = await getDb();
+  return sortByCreated(await db.getAllFromIndex('receipts', 'by-transaction', transactionId));
+}
+
+export async function saveReceipt(receipt: Receipt) {
+  const db = await getDb();
+  await db.put('receipts', receipt);
+}
+
+export async function deleteStoredReceipt(id: string) {
+  const db = await getDb();
+  await db.delete('receipts', id);
+}
+
+export async function deleteReceiptsOf(transactionIds: string[]) {
+  const db = await getDb();
+  const tx = db.transaction('receipts', 'readwrite');
+  for (const transactionId of transactionIds) {
+    for (const key of await tx.store.index('by-transaction').getAllKeys(transactionId)) {
+      await tx.store.delete(key);
+    }
+  }
+  await tx.done;
+}
+
+/** Ids of transactions that have a photo, to mark them in lists. */
+export async function loadTransactionIdsWithReceipts(): Promise<Set<string>> {
+  const db = await getDb();
+  const ids = new Set<string>();
+  let cursor = await db
+    .transaction('receipts')
+    .store.index('by-transaction')
+    .openKeyCursor(null, 'nextunique');
+  while (cursor) {
+    ids.add(cursor.key);
+    cursor = await cursor.continue();
+  }
+  return ids;
+}
+
+/** A receipt in a backup file, where the picture is written out as text. */
+type BackupReceipt = Omit<Receipt, 'data'> & { dataUrl: string };
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read a photo'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl: string): Blob | undefined {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl);
+  if (!match) return undefined;
+  const bytes = atob(match[2]!);
+  const array = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) array[i] = bytes.charCodeAt(i);
+  return new Blob([array], { type: match[1] });
+}
+
 export type SpendtBackupV1 = {
   schemaVersion: 1;
   exportedAt: string;
@@ -499,13 +628,16 @@ export type SpendtBackupV1 = {
     recurringRules: RecurringRule[];
     budgets?: Budget[];
     people?: Person[];
+    goals?: Goal[];
+    loans?: Loan[];
+    receipts?: BackupReceipt[];
     meta: Array<{ key: string; seeded?: boolean; keys?: string[] }>;
   };
 };
 
 export async function exportFullDatabase(): Promise<SpendtBackupV1> {
   const db = await getDb();
-  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, people, meta] =
+  const [settings, accounts, categories, transactions, extractionRules, recurringRules, budgets, people, meta, goals, loans, receipts] =
     await Promise.all([
       db.get('settings', 'app'),
       db.getAll('accounts'),
@@ -528,6 +660,9 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       })(),
       db.getAll('people'),
       db.getAll('meta'),
+      db.getAll('goals'),
+      db.getAll('loans'),
+      db.getAll('receipts'),
     ]);
 
   return {
@@ -543,6 +678,14 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       recurringRules,
       budgets,
       people,
+      goals,
+      loans,
+      receipts: await Promise.all(
+        receipts.map(async ({ data, ...receipt }) => ({
+          ...receipt,
+          dataUrl: await blobToDataUrl(data),
+        })),
+      ),
       // Belongs to this device's sync, not to the data.
       meta: meta.filter((m) => m.key !== SYNC_BASE_KEY),
     },
@@ -574,9 +717,29 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
     | 'recurringRules'
     | 'budgets'
     | 'people'
-  > = ['transactions', 'categories', 'accounts', 'settings', 'meta', 'recurringRules', 'people'];
+    | 'goals'
+    | 'loans'
+    | 'receipts'
+  > = [
+    'transactions',
+    'categories',
+    'accounts',
+    'settings',
+    'meta',
+    'recurringRules',
+    'people',
+    'goals',
+    'loans',
+    'receipts',
+  ];
   if (hasExtractionRulesStore(db)) storeNames.push('extractionRules');
   if (hasBudgetsStore(db)) storeNames.push('budgets');
+
+  // Turned back into pictures first, since the transaction below can't wait for anything else.
+  const receipts = (backup.data.receipts ?? []).flatMap(({ dataUrl, ...receipt }) => {
+    const data = typeof dataUrl === 'string' ? dataUrlToBlob(dataUrl) : undefined;
+    return data ? [{ ...receipt, data }] : [];
+  });
 
   const tx = db.transaction(storeNames, 'readwrite');
   await Promise.all(storeNames.map((name) => tx.objectStore(name).clear()));
@@ -613,6 +776,15 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
 
   for (const p of data.people ?? []) {
     await tx.objectStore('people').put(p);
+  }
+  for (const g of data.goals ?? []) {
+    await tx.objectStore('goals').put(g);
+  }
+  for (const l of data.loans ?? []) {
+    await tx.objectStore('loans').put(l);
+  }
+  for (const r of receipts) {
+    await tx.objectStore('receipts').put(r);
   }
 
   for (const m of data.meta ?? []) {
@@ -686,6 +858,8 @@ const SYNC_STORES = [
   'people',
   'recurringRules',
   'extractionRules',
+  'goals',
+  'loans',
   'settings',
 ] as const;
 

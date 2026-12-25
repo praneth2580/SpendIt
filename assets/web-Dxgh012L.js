@@ -1,0 +1,1 @@
+import{t as e}from"./index-DzJvNvq9.js";var t=class extends e{async checkPermissions(){return{sms:`denied`}}async requestPermissions(){return{sms:`denied`}}async getPending(){return{messages:[]}}async finish(){}async getEdits(){return{edits:[]}}async finishEdit(){}};export{t as UpiSmsWeb};

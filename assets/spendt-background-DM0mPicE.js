@@ -1,0 +1,1 @@
+import{n as e,r as t}from"./index-DzJvNvq9.js";var n=e(`SpendtBackground`,{web:()=>t(()=>import(`./web-BtsgYhsR.js`).then(e=>new e.SpendtBackgroundWeb),[])});export{n as SpendtBackground};

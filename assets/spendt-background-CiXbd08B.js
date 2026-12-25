@@ -1,1 +1,0 @@
-import{n as e,r as t}from"./index-tMfa-k1K.js";var n=e(`SpendtBackground`,{web:()=>t(()=>import(`./web-BtsgYhsR.js`).then(e=>new e.SpendtBackgroundWeb),[])});export{n as SpendtBackground};

@@ -72,6 +72,8 @@ export interface Transaction {
   note?: string;
   /** Lower case, without "#", e.g. "goa-trip" */
   tags?: string[];
+  /** Income only: this is the person's salary */
+  salary?: boolean;
 }
 
 /** Money put aside for a goal by hand, or taken back out when negative. */
@@ -308,6 +310,12 @@ export interface PendingUpiImport {
   skipAsking: boolean;
   /** The account's balance after it, when the message said */
   bankBalance?: number;
+  /** The recurring payment whose due payment this is, matched by amount and date */
+  recurringRuleId?: string;
+  /** ISO date of that due payment */
+  recurringDueAt?: string;
+  /** Income that is the person's salary */
+  salary?: boolean;
 }
 
 /** A due recurring run waiting for confirm / link / create */

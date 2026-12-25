@@ -21,6 +21,7 @@ import {
   processRecurringRules,
 } from '../lib/recurring';
 import { getMonthStart, setMonthStartDay } from '../lib/month';
+import { isSalaryRule, SALARY_ICON } from '../lib/salary';
 import { involvesPerson } from '../lib/people';
 import { withRollover } from '../lib/rollover';
 import {
@@ -401,6 +402,54 @@ export const confirmRecurringPending = createAsyncThunk(
 
     const nextState = withDerivedState(
       sync.transactions,
+      state.app.categories,
+      state.app.accounts,
+      state.app.settings,
+      state.app.budgets,
+    );
+    await saveAllCategories(nextState.categories);
+    return applyRecurringSyncToState(nextState, sync);
+  },
+);
+
+/**
+ * A saved payment is a recurring one's due payment, e.g. rent read from a bank message, maybe a
+ * few days early: links it, moves the rule to its next date, and drops any question about it.
+ */
+export const settleRecurringWith = createAsyncThunk(
+  'app/settleRecurringWith',
+  async (payload: { transactionId: string; ruleId: string; dueAt: string }, { getState }) => {
+    const state = getState() as { app: AppDataState };
+    const tx = state.app.transactions.find((t) => t.id === payload.transactionId);
+    const rule = state.app.recurringRules.find((r) => r.id === payload.ruleId);
+    // Already linked, e.g. by addTransaction when the rule was due.
+    if (!tx || !rule || tx.recurringRuleId) return state.app;
+
+    const dueAt = new Date(payload.dueAt);
+    const linked = isSalaryRule(rule)
+      ? { ...tx, recurringRuleId: rule.id, salary: true, icon: SALARY_ICON }
+      : { ...tx, recurringRuleId: rule.id };
+    await saveTransaction(linked);
+    let txs = state.app.transactions.map((t) => (t.id === linked.id ? linked : t));
+    let rules = state.app.recurringRules;
+    if (new Date(rule.nextRunAt).getTime() <= dueAt.getTime()) {
+      const advanced = { ...rule, nextRunAt: computeNextRunAt(rule, dueAt).toISOString() };
+      await saveRecurringRule(advanced);
+      rules = rules.map((r) => (r.id === rule.id ? advanced : r));
+    }
+    const queue = state.app.pendingRecurringQueue.filter((p) => p.ruleId !== rule.id);
+
+    const sync = syncRecurringAfterChanges(txs, rules, state.app.settings, queue);
+    for (const t of sync.newTransactions) await saveTransaction(t);
+    for (const id of sync.updatedTransactionIds) {
+      const row = sync.transactions.find((t) => t.id === id);
+      if (row) await saveTransaction(row);
+    }
+    for (const r of sync.recurringRules) await saveRecurringRule(r);
+    txs = sync.transactions;
+
+    const nextState = withDerivedState(
+      txs,
       state.app.categories,
       state.app.accounts,
       state.app.settings,
@@ -1195,6 +1244,10 @@ const appSlice = createSlice({
         state.recurringRules = action.payload;
       })
       .addCase(confirmRecurringPending.fulfilled, (state, action) => ({
+        ...state,
+        ...action.payload,
+      }))
+      .addCase(settleRecurringWith.fulfilled, (state, action) => ({
         ...state,
         ...action.payload,
       }))

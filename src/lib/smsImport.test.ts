@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UpiSmsMessage } from '../plugins/upi-sms';
-import type { Account, Category, ExtractionRule, Transaction } from '../store/types';
+import type { Account, AppSettings, Category, ExtractionRule, RecurringRule, Transaction } from '../store/types';
 import { DEFAULT_EXTRACTION_RULES } from './extractionRuleTemplates';
 import { guessDetails } from './smsImport';
 
@@ -149,5 +149,75 @@ describe('guessDetails details', () => {
       categoryId: undefined,
       skipAsking: false,
     });
+  });
+});
+
+describe('guessDetails recurring', () => {
+  const netflix: RecurringRule = {
+    id: 'netflix',
+    name: 'Netflix',
+    amount: 250,
+    type: 'expense',
+    categoryId: 'other',
+    cadence: 'monthly',
+    interval: 1,
+    startDate: '2026-02-12',
+    nextRunAt: new Date(2026, 2, 12, 9).toISOString(),
+    active: true,
+  };
+  const settings = { currency: 'INR' } as AppSettings;
+
+  it('saves a payment of the right amount as the recurring payment, without asking', () => {
+    const result = guessDetails(message(), { ...state([cash, hdfc]), recurringRules: [netflix], settings });
+    expect(result).toMatchObject({
+      name: 'Netflix',
+      categoryId: 'other',
+      accountId: 'hdfc',
+      recurringRuleId: 'netflix',
+      recurringDueAt: new Date(2026, 2, 12, 9).toISOString(),
+      skipAsking: true,
+    });
+  });
+
+  it('leaves other amounts alone', () => {
+    const result = guessDetails(message({ amount: 400 }), { ...state([cash, hdfc]), recurringRules: [netflix], settings });
+    expect(result).toMatchObject({ name: 'ZOMATO LTD', skipAsking: false });
+    expect(result.recurringRuleId).toBeUndefined();
+  });
+});
+
+describe('guessDetails salary', () => {
+  const salaryText = message({
+    type: 'income',
+    amount: 85_000,
+    name: 'ACME PVT LTD',
+    body: 'Rs 85,000.00 credited to a/c XX1234 by NEFT ACME PVT LTD SALARY DEC26',
+  });
+
+  it('marks and names a salary credit', () => {
+    expect(guessDetails(salaryText, state([cash, hdfc]))).toMatchObject({ name: 'Salary', salary: true });
+  });
+
+  it('keeps a name given before, still marked as salary', () => {
+    const corrected: Transaction = {
+      id: 'sms-0',
+      merchant: 'Acme pay',
+      amount: 85_000,
+      createdAt: new Date(2026, 1, 1).toISOString(),
+      icon: 'work',
+      iconColor: 'secondary',
+      type: 'income',
+      smsName: 'ACME PVT LTD',
+      correctedAt: new Date(2026, 1, 2).toISOString(),
+    };
+    expect(guessDetails(salaryText, state([cash, hdfc], { transactions: [corrected] }))).toMatchObject({
+      name: 'Acme pay',
+      salary: true,
+    });
+  });
+
+  it('leaves other money coming in alone', () => {
+    const refund = message({ type: 'income', body: 'Rs 250 credited to a/c XX1234 from ZOMATO refund' });
+    expect(guessDetails(refund, state([cash, hdfc])).salary).toBeUndefined();
   });
 });

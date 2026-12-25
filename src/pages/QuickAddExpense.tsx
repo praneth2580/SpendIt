@@ -43,6 +43,7 @@ import TagInput from '../components/TagInput';
 import { PhotoButtons } from '../components/ReceiptPhotos';
 import { addReceipt } from '../lib/receipts';
 import { addTags, takeTags } from '../lib/tags';
+import { SALARY_ICON } from '../lib/salary';
 
 /** What the lower half of the screen is showing. */
 type Panel =
@@ -114,6 +115,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
   const [tags, setTags] = useState<string[]>([]);
   /** Receipt photos, saved once the transaction is */
   const [photos, setPhotos] = useState<File[]>([]);
+  const [salary, setSalary] = useState(false);
   const { categories, accounts, settings, transactions, people } = useAppSelector(
     (state) => state.app,
   );
@@ -215,8 +217,11 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
         : type === 'income'
           ? refundDrafts.length > 0
             ? defaultRefundNote
-            : 'Income'
+            : salary
+              ? 'Salary'
+              : 'Income'
           : (selectedCategory?.name ?? 'Expense'));
+    const isSalaryIncome = type === 'income' && salary;
 
     try {
       await dispatch(
@@ -233,7 +238,9 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
             type === 'transfer'
               ? 'swap_horiz'
               : type === 'income'
-                ? 'arrow_downward'
+                ? isSalaryIncome
+                  ? SALARY_ICON
+                  : 'arrow_downward'
                 : (selectedCategory?.icon ?? 'payments'),
           iconColor: type === 'transfer' ? 'primary' : type === 'income' ? 'secondary' : 'white',
           categoryId: type === 'expense' ? selectedCategory?.id : undefined,
@@ -258,6 +265,7 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
               : undefined,
           note: memo.trim() || undefined,
           tags: allTags.length > 0 ? allTags : undefined,
+          salary: isSalaryIncome || undefined,
         }),
       ).unwrap();
     } catch {
@@ -587,6 +595,20 @@ export default function QuickAddExpense({ onClose }: QuickAddExpenseProps) {
                   refundDrafts.length > 0,
                 )
               : null}
+            {type === 'income' ? (
+              <button
+                type="button"
+                aria-pressed={salary}
+                onClick={() => setSalary((on) => !on)}
+                className={clsx(
+                  'inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-[15px] font-medium',
+                  salary ? 'border-success bg-success-muted text-success' : 'border-border text-muted',
+                )}
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{SALARY_ICON}</span>
+                Salary
+              </button>
+            ) : null}
             {noteChip}
           </div>
         ) : (

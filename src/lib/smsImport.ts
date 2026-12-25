@@ -6,6 +6,7 @@ import {
   clearPendingUpiImport,
   markSmsProcessed,
   setPendingUpiImport,
+  settleRecurringWith,
   deleteTransaction,
   updateAccount,
   updateSettings,
@@ -26,7 +27,8 @@ import { applyNoteTemplate, findMatchingRule } from './extractionRules';
 import { DEFAULT_EXTRACTION_RULES } from './extractionRuleTemplates';
 import { formatCurrency } from './format';
 import { findCorrection } from './learnedNames';
-import { daysBetween } from './recurring';
+import { daysBetween, findRuleForPayment } from './recurring';
+import { isSalaryRule, isSalaryText, SALARY_ICON } from './salary';
 import { announceSaved } from './savedToast';
 import {
   finishNotificationEdit,
@@ -124,7 +126,8 @@ async function addBankAccount(message: UpiSmsMessage) {
 /** Fills in what the message, the rules and earlier entries tell us. */
 export function guessDetails(
   message: UpiSmsMessage,
-  state: Pick<AppDataState, 'accounts' | 'categories' | 'transactions' | 'extractionRules'>,
+  state: Pick<AppDataState, 'accounts' | 'categories' | 'transactions' | 'extractionRules'> &
+    Partial<Pick<AppDataState, 'recurringRules' | 'settings'>>,
 ): PendingUpiImport {
   const { accounts, categories, transactions, extractionRules } = state;
   const rule = findMatchingRule(
@@ -153,21 +156,40 @@ export function guessDetails(
         known(findCategoryForNote(name, transactions), categories))
       : undefined;
 
+  // Rent, a subscription or salary arriving as expected: it is that recurring payment.
+  const recurring =
+    state.recurringRules && state.settings
+      ? findRuleForPayment(
+          state.recurringRules,
+          { type, amount: message.amount, at: new Date(message.timestamp) },
+          transactions,
+          state.settings,
+        )
+      : undefined;
+
+  const salary =
+    type === 'income' && (recurring ? isSalaryRule(recurring.rule) : isSalaryText(message.body));
+
   return {
     id: message.id,
     amount: message.amount,
     type,
-    name,
+    // A name the person gave this payer before wins over "Salary".
+    name: recurring ? recurring.rule.name : salary && !learned ? 'Salary' : name,
+    salary: salary || undefined,
     smsName: message.name || undefined,
     personId: learned?.personId,
-    categoryId,
+    categoryId:
+      recurring && type === 'expense' ? (known(recurring.rule.categoryId, categories) ?? categoryId) : categoryId,
+    recurringRuleId: recurring?.rule.id,
+    recurringDueAt: recurring?.dueAt.toISOString(),
     accountId,
     paymentMethod: message.method,
     body: message.body,
     timestamp: message.timestamp,
     dedupeKey: message.dedupeKey,
     bankBalance: message.balance,
-    skipAsking: Boolean(
+    skipAsking: Boolean(recurring) || Boolean(
       rule &&
         !rule.promptCategory &&
         !rule.promptAccount &&
@@ -195,17 +217,29 @@ export async function savePayment(payment: PendingUpiImport, corrected = false) 
         merchant: payment.name.trim() || (expense ? 'Payment from SMS' : 'Income'),
         amount: expense ? -Math.abs(payment.amount) : Math.abs(payment.amount),
         type: payment.type,
-        icon: expense ? (category?.icon ?? 'payments') : 'arrow_downward',
+        icon: expense ? (category?.icon ?? 'payments') : payment.salary ? SALARY_ICON : 'arrow_downward',
         iconColor: expense ? 'white' : 'secondary',
         categoryId: category?.id,
         accountId: payment.accountId,
         paymentMethod: payment.paymentMethod,
         personId: payment.personId,
         smsName: payment.smsName,
+        salary: payment.salary,
         correctedAt: corrected && payment.smsName ? new Date().toISOString() : undefined,
       }),
     )
     .unwrap();
+  if (payment.recurringRuleId && payment.recurringDueAt) {
+    await store
+      .dispatch(
+        settleRecurringWith({
+          transactionId: payment.id,
+          ruleId: payment.recurringRuleId,
+          dueAt: payment.recurringDueAt,
+        }),
+      )
+      .unwrap();
+  }
   if (payment.bankBalance !== undefined && payment.accountId) {
     await rememberBankBalance(payment.accountId, payment.bankBalance, new Date(payment.timestamp));
   }

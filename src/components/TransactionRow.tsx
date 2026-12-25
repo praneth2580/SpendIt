@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import type { Account, Category, Person, Transaction } from '../store/types';
+import { isSalary, SALARY_ICON } from '../lib/salary';
 import { formatCurrency, formatTransactionDate } from '../lib/format';
 import { paymentMethodName, refundKindName } from '../lib/payment';
 import { getLinkedRefundTotal } from '../lib/refunds';
@@ -37,6 +38,7 @@ export default function TransactionRow({
 }: TransactionRowProps) {
   const isTransfer = transaction.type === 'transfer';
   const isIncome = transaction.type === 'income';
+  const salary = isSalary(transaction);
   const refundAmount = isIncome ? getLinkedRefundTotal(transaction) : refundedAmount;
   const isWhole = refundAmount >= Math.abs(transaction.amount);
   const kind = refundKindName(transaction.refundKind);
@@ -85,11 +87,19 @@ export default function TransactionRow({
           isIncome ? 'bg-success-muted text-success' : 'bg-[var(--input-bg)] text-fg',
         )}
       >
-        <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{transaction.icon}</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
+          {salary ? SALARY_ICON : transaction.icon}
+        </span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-fg text-[16px] font-medium leading-snug truncate">
-          {transaction.merchant}
+        <span className="flex items-center gap-2 text-fg text-[16px] font-medium leading-snug">
+          <span className="min-w-0 truncate">{transaction.merchant}</span>
+          {/* The icon already marks it; the tag helps when the name doesn't say salary. */}
+          {salary && !/salary/i.test(transaction.merchant) ? (
+            <span className="shrink-0 rounded-md bg-success-muted px-1.5 py-0.5 text-[12px] font-semibold leading-none text-success">
+              Salary
+            </span>
+          ) : null}
         </span>
         <span className="block text-muted text-[14px] leading-snug truncate">
           {details.join(', ')}

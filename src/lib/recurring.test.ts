@@ -3,6 +3,7 @@ import type { AppSettings, RecurringRule, Transaction } from '../store/types';
 import {
   amountWithinTolerance,
   computeNextRunAt,
+  findRuleForPayment,
   matchWindowDays,
   processRecurringRules,
 } from './recurring';
@@ -224,5 +225,33 @@ describe('processRecurringRules', () => {
     const result = processRecurringRules([old], [], settings({ recurringApplyMode: 'auto' }), april);
     expect(result.recurringRules[0]!.dayOfMonth).toBe(31);
     expect(dates(result.newTransactions)).toEqual([new Date(2026, 1, 28, 9), new Date(2026, 2, 31, 9)]);
+  });
+});
+
+describe('findRuleForPayment', () => {
+  const pay = (at: Date, amount = 1000, type: 'expense' | 'income' = 'expense') => ({ type, amount, at });
+
+  it('finds the recurring payment a bank message is, even a few days early', () => {
+    const found = findRuleForPayment([rent()], pay(new Date(2026, 0, 27, 8)), [], settings());
+    expect(found?.rule.id).toBe('rent');
+    expect(found?.dueAt).toEqual(new Date(2026, 0, 31, 9));
+  });
+
+  it('needs the amount and a date near the due date', () => {
+    expect(findRuleForPayment([rent()], pay(new Date(2026, 0, 30), 1200), [], settings())).toBeUndefined();
+    expect(findRuleForPayment([rent()], pay(new Date(2026, 0, 15)), [], settings())).toBeUndefined();
+    expect(findRuleForPayment([rent()], pay(new Date(2026, 0, 30), 1000, 'income'), [], settings())).toBeUndefined();
+    expect(findRuleForPayment([rent({ active: false })], pay(new Date(2026, 0, 30)), [], settings())).toBeUndefined();
+  });
+
+  it('uses the amount tolerance, and skips a due payment already paid', () => {
+    expect(findRuleForPayment([rent()], pay(new Date(2026, 0, 30), 1040), [], settings())).toBeDefined();
+    const already = paid('t', new Date(2026, 0, 31, 9), 1000, { recurringRuleId: 'rent' });
+    expect(findRuleForPayment([rent()], pay(new Date(2026, 0, 30)), [already], settings())).toBeUndefined();
+  });
+
+  it('picks the rule whose due date is closest', () => {
+    const gym = rent({ id: 'gym', name: 'Gym', nextRunAt: new Date(2026, 0, 25, 9).toISOString() });
+    expect(findRuleForPayment([rent(), gym], pay(new Date(2026, 0, 26)), [], settings())?.rule.id).toBe('gym');
   });
 });

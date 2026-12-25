@@ -32,6 +32,7 @@ import type { PaymentMethod, RefundKind } from '../store/types';
 import PickerTile, { PickerRail } from '../components/PickerTile';
 import ReceiptPhotos from '../components/ReceiptPhotos';
 import TagInput from '../components/TagInput';
+import { isSalary, SALARY_ICON } from '../lib/salary';
 
 export default function TransactionDetail() {
   const { id } = useParams<{ id: string }>();
@@ -56,6 +57,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const [merchant, setMerchant] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [tags, setTags] = useState<string[] | null>(null);
+  const [salary, setSalary] = useState<boolean | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [fromAccountId, setFromAccountId] = useState<string | null>(null);
@@ -81,6 +83,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
   const resolvedMerchant = merchant ?? transaction?.merchant ?? '';
   const resolvedNote = note ?? transaction?.note ?? '';
   const resolvedTags = tags ?? transaction?.tags ?? [];
+  const resolvedSalary = salary ?? (transaction ? isSalary(transaction) : false);
   const resolvedCategoryId =
     categoryId ?? transaction?.categoryId ?? '';
   const resolvedAccountId =
@@ -195,7 +198,9 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                 ? transaction.icon
                 : 'swap_horiz'
               : resolvedType === 'income'
-                ? 'arrow_downward'
+                ? resolvedSalary
+                  ? SALARY_ICON
+                  : 'arrow_downward'
                 : (selectedCategory?.icon ?? transaction.icon),
           iconColor:
             resolvedType === 'transfer'
@@ -231,6 +236,7 @@ function TransactionEditor({ id }: { id: string | undefined }) {
           createdAt: fromDatetimeLocalValue(resolvedCreatedAt),
           note: resolvedNote.trim() || undefined,
           tags: resolvedTags.length > 0 ? resolvedTags : undefined,
+          salary: resolvedType === 'income' && resolvedSalary ? true : undefined,
         }),
       ).unwrap();
       navigate('/transactions');
@@ -544,6 +550,22 @@ function TransactionEditor({ id }: { id: string | undefined }) {
                   onChange={(method) => setPayment({ method })}
                 />
               </>
+            ) : null}
+
+            {resolvedType === 'income' ? (
+              <label className="flex items-center gap-3 rounded-xl bg-surface px-4 py-3">
+                <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-success">{SALARY_ICON}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-fg text-[16px] font-medium">This is my salary</span>
+                  <span className="block text-muted text-[14px]">Marked in lists, and shown on Home and in Insights</span>
+                </span>
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 shrink-0 accent-brand"
+                  checked={resolvedSalary}
+                  onChange={(event) => setSalary(event.target.checked)}
+                />
+              </label>
             ) : null}
 
             {resolvedType === 'income' ? (

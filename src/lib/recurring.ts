@@ -5,6 +5,8 @@ import type {
   Transaction,
 } from '../store/types';
 
+import { isSalaryRule, SALARY_ICON } from './salary';
+
 const MAX_MISSED_AUTO = 12;
 
 export function addMonths(date: Date, months: number, day = date.getDate()): Date {
@@ -141,6 +143,41 @@ export function findMatchingTransaction(
   return candidates[0];
 }
 
+/** How far a payment read from a message may be from a due date: autopay often goes out early. */
+function paymentWindowDays(rule: RecurringRule, settings: AppSettings): number {
+  const interval = Math.max(1, Math.floor(rule.interval));
+  const daysPerCadence = { daily: 1, weekly: 7, monthly: 28 }[rule.cadence];
+  const longest = Math.floor((interval * daysPerCadence - 1) / 2);
+  const usual = rule.cadence === 'monthly' ? 7 : rule.cadence === 'weekly' ? 2 : 0;
+  return Math.max(matchWindowDays(rule, settings), Math.min(usual, longest));
+}
+
+/**
+ * The recurring payment a payment from a message is, going by amount and date: an active rule
+ * of the same kind whose next unpaid due date is close, with the amount within the tolerance.
+ * The closest due date wins.
+ */
+export function findRuleForPayment(
+  rules: RecurringRule[],
+  payment: { type: 'expense' | 'income'; amount: number; at: Date },
+  transactions: Transaction[],
+  settings: AppSettings,
+): { rule: RecurringRule; dueAt: Date } | undefined {
+  const tolerance = settings.recurringAmountTolerancePercent ?? 5;
+  let best: { rule: RecurringRule; dueAt: Date; distance: number } | undefined;
+  for (const rule of rules) {
+    if (!rule.active || rule.type !== payment.type) continue;
+    if (!amountWithinTolerance(rule.amount, payment.amount, tolerance)) continue;
+    const dueAt = new Date(rule.nextRunAt);
+    if (Number.isNaN(dueAt.getTime()) || isRuleEnded(rule, dueAt)) continue;
+    const distance = daysBetween(payment.at, dueAt);
+    if (distance > paymentWindowDays(rule, settings)) continue;
+    if (hasFulfilledRun(rule, transactions, dueAt, settings)) continue;
+    if (!best || distance < best.distance) best = { rule, dueAt, distance };
+  }
+  return best && { rule: best.rule, dueAt: best.dueAt };
+}
+
 export function hasFulfilledRun(
   rule: RecurringRule,
   transactions: Transaction[],
@@ -181,12 +218,14 @@ export function buildTransactionFromRule(rule: RecurringRule, runAt: Date): Tran
       recurringRuleId: rule.id,
     };
   }
+  const salary = isSalaryRule(rule);
   return {
     id: occurrenceId(rule, runAt),
     merchant: rule.name.trim() || (rule.type === 'income' ? 'Income' : 'Expense'),
     createdAt,
     amount: rule.type === 'expense' ? -Math.abs(rule.amount) : Math.abs(rule.amount),
-    icon: rule.type === 'income' ? 'arrow_downward' : 'payments',
+    icon: salary ? SALARY_ICON : rule.type === 'income' ? 'arrow_downward' : 'payments',
+    salary: salary || undefined,
     iconColor: rule.type === 'income' ? 'secondary' : 'white',
     categoryId: rule.type === 'expense' ? rule.categoryId : undefined,
     accountId: rule.accountId,

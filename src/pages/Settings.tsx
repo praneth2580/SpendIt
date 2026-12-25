@@ -5,6 +5,7 @@ import PageHeader from '../components/PageHeader';
 import Card from '../components/ui/Card';
 import ThemeToggle from '../components/ui/ThemeToggle';
 import { isAndroid } from '../lib/capacitor';
+import { stopSync, useSyncStatus } from '../lib/sync';
 import { clearAppData, updateSettings } from '../store/appSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 
@@ -44,10 +45,13 @@ export default function Settings() {
   );
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const sync = useSyncStatus();
 
   const clearDatabase = async () => {
     setClearing(true);
     try {
+      // Otherwise sync would bring everything back.
+      await stopSync();
       await dispatch(clearAppData()).unwrap();
       setConfirmClear(false);
     } finally {
@@ -97,6 +101,7 @@ export default function Settings() {
       </Group>
 
       <Group title="Your data">
+        <Row to="/settings/sync" icon="cloud_sync" label="Sync" value={sync.connected ? 'On' : 'Off'} />
         <Row to="/settings/backup" icon="cloud_download" label="Backup and restore" />
         <Row to="/settings/csv" icon="table" label="Import and export" />
         <button
@@ -109,13 +114,15 @@ export default function Settings() {
         </button>
       </Group>
       <p className="text-muted text-[14px] px-1 -mt-3">
-        Everything is stored only on this device. Export a backup before changing phones.
+        {sync.connected
+          ? 'Your data is on this device and synced with Google Drive.'
+          : 'Everything is stored only on this device. Turn on sync or export a backup before changing phones.'}
       </p>
 
       <ConfirmDialog
         open={confirmClear}
         title="Clear all data?"
-        description="This permanently deletes every transaction, account, category, person and setting on this device. It can’t be undone."
+        description={`This permanently deletes every transaction, account, category, person and setting on this device. It can’t be undone.${sync.connected ? ' Sync is turned off first, so your copy in Google Drive stays as it is.' : ''}`}
         confirmLabel="Clear all data"
         cancelLabel="Keep my data"
         loading={clearing}

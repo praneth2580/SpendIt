@@ -25,6 +25,7 @@ import { setMonthStartDay } from './month';
 import { withRollover } from './rollover';
 
 const MAX_SMS_DEDUPE_KEYS = 500;
+const SYNC_BASE_KEY = 'syncBase';
 
 interface SpendtDB extends DBSchema {
   transactions: {
@@ -58,7 +59,15 @@ interface SpendtDB extends DBSchema {
   };
   meta: {
     key: string;
-    value: { key: string; seeded?: boolean; keys?: string[] };
+    value: {
+      key: string;
+      seeded?: boolean;
+      keys?: string[];
+      /** syncBase: what each synced record looked like after the last sync */
+      hashes?: Record<string, string>;
+      /** syncBase: this device's data replaces what is in sync, e.g. after a restore */
+      overwrite?: boolean;
+    };
   };
   extractionRules: {
     key: string;
@@ -534,7 +543,8 @@ export async function exportFullDatabase(): Promise<SpendtBackupV1> {
       recurringRules,
       budgets,
       people,
-      meta,
+      // Belongs to this device's sync, not to the data.
+      meta: meta.filter((m) => m.key !== SYNC_BASE_KEY),
     },
   };
 }
@@ -606,8 +616,11 @@ export async function restoreFullDatabase(backup: SpendtBackupV1): Promise<void>
   }
 
   for (const m of data.meta ?? []) {
-    await tx.objectStore('meta').put(m);
+    if (m.key !== SYNC_BASE_KEY) await tx.objectStore('meta').put(m);
   }
+
+  // The restored data is what this person wants, so sync sends it instead of merging it away.
+  await tx.objectStore('meta').put({ key: SYNC_BASE_KEY, overwrite: true });
 
   if (!(data.meta ?? []).some((m) => m.key === 'seed')) {
     await tx.objectStore('meta').put({ key: 'seed', seeded: true });
@@ -661,4 +674,99 @@ export async function persistRecurringProcessResult(
     recurringRules: result.recurringRules,
     pending: result.pending,
   };
+}
+
+
+/** Stores that sync between devices. Settings has one record, "app". */
+const SYNC_STORES = [
+  'transactions',
+  'categories',
+  'accounts',
+  'budgets',
+  'people',
+  'recurringRules',
+  'extractionRules',
+  'settings',
+] as const;
+
+type SyncStoreName = (typeof SYNC_STORES)[number];
+
+/** Recalculated from transactions, so they would only cause false changes. */
+const DERIVED: Partial<Record<SyncStoreName, string[]>> = {
+  categories: ['spent'],
+  accounts: ['balance'],
+  // Each phone decides about its own messages.
+  settings: ['smsAutoImport', 'smsImportMode'],
+};
+
+function syncStores(db: IDBPDatabase<SpendtDB>): SyncStoreName[] {
+  return SYNC_STORES.filter((name) => db.objectStoreNames.contains(name));
+}
+
+function withoutDerived(name: SyncStoreName, record: object): Record<string, unknown> {
+  const copy = { ...record } as Record<string, unknown>;
+  for (const field of DERIVED[name] ?? []) delete copy[field];
+  return copy;
+}
+
+/** Every synced record by "store/id". */
+export async function readSyncRecords(): Promise<Record<string, unknown>> {
+  const db = await getDb();
+  const records: Record<string, unknown> = {};
+  for (const name of syncStores(db)) {
+    for (const record of await db.getAll(name)) {
+      const id = name === 'settings' ? (record as { key: string }).key : (record as { id: string }).id;
+      records[`${name}/${id}`] = withoutDerived(name, record);
+    }
+  }
+  return records;
+}
+
+/** Saves records from another device and removes the ones it deleted, all at once. */
+export async function applySyncChanges(put: Record<string, unknown>, remove: string[]) {
+  const db = await getDb();
+  const names = syncStores(db);
+  const tx = db.transaction(names, 'readwrite');
+  const split = (key: string) => {
+    const at = key.indexOf('/');
+    const name = key.slice(0, at) as SyncStoreName;
+    return names.includes(name) ? { name, id: key.slice(at + 1) } : undefined;
+  };
+  for (const [key, record] of Object.entries(put)) {
+    const target = split(key);
+    if (!target) continue;
+    const store = tx.objectStore(target.name);
+    if (target.name === 'settings') {
+      // Keep this phone's own message settings.
+      const own = (await store.get(target.id)) as Record<string, unknown> | undefined;
+      const kept = Object.fromEntries((DERIVED.settings ?? []).map((f) => [f, own?.[f]]));
+      await store.put({ ...(record as object), ...kept } as never);
+    } else {
+      await store.put(record as never);
+    }
+  }
+  for (const key of remove) {
+    const target = split(key);
+    if (target) await tx.objectStore(target.name).delete(target.id);
+  }
+  await tx.done;
+}
+
+export type SyncBase = { hashes?: Record<string, string>; overwrite?: boolean };
+
+export async function loadSyncBase(): Promise<SyncBase> {
+  const db = await getDb();
+  const record = await db.get('meta', SYNC_BASE_KEY);
+  return { hashes: record?.hashes, overwrite: record?.overwrite };
+}
+
+export async function saveSyncBase(hashes: Record<string, string>) {
+  const db = await getDb();
+  await db.put('meta', { key: SYNC_BASE_KEY, hashes });
+}
+
+/** The next sync starts over, taking what is in sync first. */
+export async function forgetSyncBase() {
+  const db = await getDb();
+  await db.delete('meta', SYNC_BASE_KEY);
 }

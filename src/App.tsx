@@ -15,6 +15,7 @@ import BudgetsSettings from './pages/BudgetsSettings';
 import AccountsSettings from './pages/AccountsSettings';
 import CategoriesSettings from './pages/CategoriesSettings';
 import SmsSettings from './pages/SmsSettings';
+import SyncSettings from './pages/SyncSettings';
 import People from './pages/People';
 import PersonDetail from './pages/PersonDetail';
 import Landing from './pages/Landing';
@@ -49,6 +50,7 @@ function AppRoutes() {
           <Route path="settings/recurring" element={<RecurringRulesSettings />} />
           <Route path="settings/csv" element={<CsvToolsSettings />} />
           <Route path="settings/backup" element={<BackupRestoreSettings />} />
+          <Route path="settings/sync" element={<SyncSettings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

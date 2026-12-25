@@ -30,6 +30,7 @@ Fast, minimalist personal finance tracking. Log expenses and income, automate UP
 
 - **CSV tools** — import from Ivy Wallet, Cashew, or Spendt exports (auto-detect); export transactions, accounts, and categories
 - **Full backup & restore** — export the entire local database to JSON and restore on another device (replace-all)
+- **Sync with Google Drive** — keep phones and browsers in step; changes from each device are merged (see [Google Drive sync setup](#google-drive-sync-setup))
 
 ### Platform
 
@@ -164,6 +165,7 @@ stitch_screens/    # Design references (HTML/PNG)
 | `/settings/extraction-rules` | SMS parsing rules (Android) |
 | `/settings/csv` | CSV import & export |
 | `/settings/backup` | Full JSON backup & restore |
+| `/settings/sync` | Google Drive sync |
 
 ### Deep links (Quick Add)
 
@@ -175,9 +177,22 @@ Prefill or automate entry via query parameters:
 
 Supported params include `amount`, `type` (`expense` \| `income` \| `transfer`), `merchant` / `note`, `categoryId`, `accountId`, `fromAccountId`, `toAccountId`, `personId`, `paymentMethod`, `refundOf` (id of the original expense), and `refundKind` (`refund` \| `repayment`).
 
+## Google Drive sync setup
+
+Sync keeps one file in the app's hidden Drive folder (`drive.appdata` scope: the app can't see the person's other files). Each device remembers what the data looked like at its last sync, so it can tell its own changes, the other devices' changes and deletions apart. A device with no transactions yet takes everything from Drive. Code: `src/lib/sync/`, `android/.../GoogleDrivePlugin.java`.
+
+Google needs a free Cloud project once:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/) create a project and enable the **Google Drive API**.
+2. **OAuth consent screen** (Google Auth Platform → Branding / Audience): app name SpendIt, user type External, add the scope `https://www.googleapis.com/auth/drive.appdata`. While the app is in Testing, add your Google account under **Test users**.
+3. **Android** (Clients → Create client → Android): package `com.spendt.app` and the SHA-1 of the key that signs the APK. Get it with `keytool -list -v -keystore <your.keystore> -alias <alias>` (and the debug key at `~/.android/debug.keystore`, password `android`, for debug builds). Create one client per key. Android needs no client id in the code.
+4. **Web** (Clients → Create client → Web application): add `https://praneth2580.github.io` and `http://localhost:5173` as Authorized JavaScript origins. Put the client id in `.env.local` as `VITE_GOOGLE_CLIENT_ID=...` for local builds, and in the repo's Actions variable `GOOGLE_CLIENT_ID` for GitHub Pages.
+
+Without a web client id the browser version hides the Connect button. iOS isn't supported yet.
+
 ## Data & privacy
 
-All financial data lives in **IndexedDB** on the device. Nothing is sent to a server by default. Export CSV or JSON backups anytime. Clearing app data in Settings wipes the local database and re-seeds default content.
+All financial data lives in **IndexedDB** on the device. Nothing is sent to a server unless you turn on Google Drive sync. Export CSV or JSON backups anytime. Clearing app data in Settings wipes the local database and re-seeds default content.
 
 Supported currencies: **USD**, **EUR**, **GBP**, **INR**.
 

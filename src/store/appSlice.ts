@@ -230,6 +230,9 @@ function sortNewestFirst(transactions: Transaction[]): Transaction[] {
 
 export const hydrateApp = createAsyncThunk('app/hydrate', loadAppState);
 
+/** Loads again after another device's changes were saved. An open question stays open. */
+export const reloadFromStorage = createAsyncThunk('app/reloadFromStorage', loadAppState);
+
 /** Re-check due recurring rules (e.g. after resume from background or notification tap). */
 export const refreshRecurring = createAsyncThunk(
   'app/refreshRecurring',
@@ -982,6 +985,11 @@ const appSlice = createSlice({
         ...state,
         ...action.payload,
         hydrated: true,
+      }))
+      .addCase(reloadFromStorage.fulfilled, (state, action) => ({
+        ...state,
+        ...action.payload,
+        pendingUpiImport: state.pendingUpiImport,
       }))
       .addCase(setPendingUpiImport.fulfilled, (state, action) => {
         state.pendingUpiImport = action.payload;

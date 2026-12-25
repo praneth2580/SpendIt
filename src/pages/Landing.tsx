@@ -6,150 +6,195 @@ import Card from '../components/ui/Card';
 import { useTheme } from '../hooks/useTheme';
 import { resolveTheme } from '../lib/theme';
 
-const LIVE_DEMO = 'https://praneth2580.github.io/SpendIt';
+const REPO = 'https://github.com/praneth2580/SpendIt';
+/** Always the newest release, as long as each release names its file the same */
+const DOWNLOAD_APK = `${REPO}/releases/latest/download/SpendIt-release.apk`;
+const RELEASES = `${REPO}/releases`;
+const PRIVACY = 'https://praneth2580.github.io/SpendIt/privacy.html';
 
 type Feature = {
   icon: string;
   title: string;
-  pitch: string;
   detail: string;
 };
 
-const CORE_FEATURES: Feature[] = [
+const FEATURE_GROUPS: { title: string; intro: string; features: Feature[] }[] = [
   {
-    icon: 'bolt',
-    title: 'Log spending in seconds',
-    pitch: 'Two taps. That is all it takes.',
-    detail:
-      'Quick Add puts the amount front and center with instant keyboard focus. Pick a category, hit save, and move on with your day. No bloated forms, no friction.',
+    title: 'Capture',
+    intro: 'Getting it written down is the hard part, so SpendIt does most of it for you.',
+    features: [
+      {
+        icon: 'sms',
+        title: 'Bank texts become entries',
+        detail:
+          'On Android, payments from UPI and bank texts are added by themselves, on the right bank account, with the name and category you gave that payee last time.',
+      },
+      {
+        icon: 'bolt',
+        title: 'Add in two taps',
+        detail:
+          'The amount pad opens first, your usual payees are one tap away, and "Dinner #goa" saves the name and a tag at once.',
+      },
+      {
+        icon: 'photo_camera',
+        title: 'Notes, tags and receipts',
+        detail: 'Add a note, tag a trip, or snap the receipt. One search box finds any of it, even by amount.',
+      },
+      {
+        icon: 'notifications_active',
+        title: 'Sort it from the notification',
+        detail: 'Pick the category straight from the payment notification, without opening the app.',
+      },
+    ],
   },
   {
-    icon: 'dashboard',
-    title: 'A dashboard that actually helps',
-    pitch: 'See your money at a glance — not buried in menus.',
-    detail:
-      'Total net worth, monthly budget progress, category breakdown, and your five most recent transactions — all on one screen. Income and expense buttons are right there when you need them.',
+    title: 'Understand',
+    intro: 'Know where the money went, and where this month is heading.',
+    features: [
+      {
+        icon: 'summarize',
+        title: 'Monthly report and year in review',
+        detail:
+          'Categories against last month and your usual, biggest expenses, new merchants and budget results. Save either as a PDF.',
+      },
+      {
+        icon: 'monitoring',
+        title: 'Trends',
+        detail: 'Money in and out, spending by category and net worth over a year, plus the days and times you spend most.',
+      },
+      {
+        icon: 'lightbulb',
+        title: 'Worth a look',
+        detail:
+          'An end-of-month forecast against your budget, categories running high, and payments far bigger than usual.',
+      },
+      {
+        icon: 'group',
+        title: 'Shared costs',
+        detail: 'Split a bill, see who owes what, settle up, and send a friendly WhatsApp reminder yourself.',
+      },
+    ],
   },
   {
-    icon: 'receipt_long',
-    title: 'Full transaction history',
-    pitch: 'Every rupee, dollar, or euro — searchable and filterable.',
-    detail:
-      'Scroll through income, expenses, and transfers. Filter by category, account, date range, and type. Tap any row to edit amount, merchant, date, or re-categorize later.',
-  },
-  {
-    icon: 'insights',
-    title: 'Insights that drive better decisions',
-    pitch: 'Know where your money went — and where it is going.',
-    detail:
-      'Monthly spend, income, net savings, and budget remaining. Compare this month vs. last month. See your top category and a visual breakdown across every budget-enabled category.',
-  },
-];
-
-const POWER_FEATURES: Feature[] = [
-  {
-    icon: 'account_balance_wallet',
-    title: 'Flexible multi-budget system',
-    pitch: 'One monthly cap is not enough? Neither is one app.',
-    detail:
-      'Create weekly, biweekly, monthly, quarterly, yearly, or custom-day budgets. Scope each to specific categories and accounts, include or exclude transfers, enable rollover, and pause rules without deleting them.',
-  },
-  {
-    icon: 'sms',
-    title: 'UPI & bank SMS auto-import (Android)',
-    pitch: 'Your phone already knows what you spent. Let Spendt listen.',
-    detail:
-      'On the native Android app, Spendt reads debit and credit SMS from Indian banks and UPI apps. Confirm each transaction or auto-apply — your choice. Custom extraction rules match sender, body patterns, and set default category, account, and notes.',
-  },
-  {
-    icon: 'event_repeat',
-    title: 'Recurring payments on autopilot',
-    pitch: 'Rent, Netflix, salary — set once, forget forever.',
-    detail:
-      'Daily, weekly, or monthly rules generate transactions when they become due. Smart matching avoids duplicates. Configure how aggressively recurring imports should match existing entries.',
-  },
-  {
-    icon: 'upload_file',
-    title: 'CSV import & export',
-    pitch: 'Switching apps should not mean starting over.',
-    detail:
-      'Auto-detect exports from Ivy Wallet, Cashew, or Spendt itself. Preview rows before import, skip duplicates, and optionally pull in accounts and categories. Export your full ledger anytime.',
-  },
-  {
-    icon: 'backup',
-    title: 'Full backup & restore',
-    pitch: 'Your data is yours — portable and recoverable.',
-    detail:
-      'Export the entire local database to a JSON snapshot. Restore on a new phone or after a reset. No cloud account required.',
-  },
-  {
-    icon: 'link',
-    title: 'Automation & deep links',
-    pitch: 'Built for power users who automate everything.',
-    detail:
-      'Open Quick Add with prefilled amount, merchant, category, and account via URL parameters. Pair with MacroDroid, Tasker, or Shortcuts for SMS-to-expense pipelines. PWA shortcuts and share-target support included.',
+    title: 'Plan',
+    intro: 'Budgets that fit how you are paid, and the bills you can see coming.',
+    features: [
+      {
+        icon: 'account_balance_wallet',
+        title: 'Budgets your way',
+        detail:
+          'Monthly, weekly or custom budgets by category and account, with rollover. Start the month on payday if you like.',
+      },
+      {
+        icon: 'calendar_month',
+        title: 'Bill calendar',
+        detail: 'Recurring payments, card bills and EMIs by day, with a reminder before each one is due.',
+      },
+      {
+        icon: 'savings',
+        title: 'Savings goals',
+        detail: 'Set a target and a date, and see how much to put aside each month to make it.',
+      },
+      {
+        icon: 'real_estate_agent',
+        title: 'Loans and EMIs',
+        detail: 'What is still owed, the interest so far, EMIs left and the end date, worked out for you.',
+      },
+    ],
   },
 ];
 
 const STEPS = [
   {
-    step: '01',
-    title: 'Install in one tap',
-    body: 'Add Spendt to your home screen as a PWA, or install the Android APK. No sign-up wall. No email verification. Open and go.',
+    step: '1',
+    title: 'Download the app',
+    body: 'Tap Download for Android. If your phone asks, allow installing from your browser, then open the file.',
   },
   {
-    step: '02',
-    title: 'Set up your world',
-    body: 'Create categories with icons and colors. Add checking, savings, credit, and cash accounts. Set your monthly budget or build granular budget rules.',
+    step: '2',
+    title: 'Add your accounts',
+    body: 'Pick your banks from the list. Turn on bank text import and payments start arriving on their own.',
   },
   {
-    step: '03',
-    title: 'Capture every transaction',
-    body: 'Tap Quick Add, let SMS import do the work, or schedule recurring rules. Refine details later — capture first, organize second.',
+    step: '3',
+    title: 'Set a budget',
+    body: 'One monthly amount is enough to start. Home then shows what you can spend per day.',
   },
   {
-    step: '04',
-    title: 'Stay in control',
-    body: 'Watch dashboards and insights update in real time. Export CSV backups before a phone upgrade. Your data never leaves your device unless you choose to move it.',
+    step: '4',
+    title: 'Keep a copy',
+    body: 'Backups are on from the start. Turn on Sync to keep every phone the same through one file in your Google Drive.',
   },
 ];
 
 const FAQ = [
   {
-    q: 'Is Spendt really free?',
-    a: 'Yes. No subscription, no in-app purchases, no ads. It is a personal finance tool you run locally on your own device.',
+    q: 'Is it free?',
+    a: 'Yes. No subscription, no in-app purchases and no ads.',
   },
   {
-    q: 'Does my data go to a server?',
-    a: 'No. Everything lives in IndexedDB on your phone or browser. There is no backend, no analytics pipeline, and no account system tracking your spending.',
+    q: 'Where is my data kept?',
+    a: 'On your phone. SpendIt has no accounts and no servers of its own, so your spending never reaches anyone else. Bank texts are read on the phone and never uploaded.',
   },
   {
-    q: 'Can I use it offline?',
-    a: 'Absolutely. Spendt is a full PWA with offline caching. Log expenses on a flight, in a basement, or anywhere without signal.',
+    q: 'Will I lose everything if I uninstall it or change phones?',
+    a: 'No. Turn on Sync and your data lives in a file in your Google Drive too: on a new phone, join that file and everything comes back. Automatic backups also go to the Documents/SpendIt folder, which stays when the app is uninstalled.',
   },
   {
-    q: 'I already use Ivy Wallet or Cashew. Can I migrate?',
-    a: 'Yes. Go to Settings → CSV tools, upload your export, and Spendt auto-detects the format. Preview before you commit.',
+    q: 'Does it work on iPhone or a computer?',
+    a: 'There is a web version you can open in any browser and add to your home screen. Reading bank texts works only in the Android app.',
   },
   {
-    q: 'Does SMS import work on iPhone or in the browser?',
-    a: 'SMS import is Android-native only — it requires the Capacitor app and SMS permission. The browser PWA and iOS builds use manual entry, CSV import, and deep links instead.',
+    q: 'Why does Android warn me when I install it?',
+    a: 'SpendIt is installed from its download page rather than the Play Store, so Android asks you to allow it once. Download it only from this page or the GitHub releases page.',
   },
   {
-    q: 'What currencies are supported?',
-    a: 'USD, EUR, GBP, and INR out of the box. Amounts format correctly across the dashboard, transactions, and exports.',
+    q: 'Can I bring my data from another app?',
+    a: 'Yes. Import a CSV export from Ivy Wallet or Cashew, or from SpendIt itself, in Settings → Import and export.',
   },
 ];
 
-function FeatureCard({ icon, title, pitch, detail }: Feature) {
+/** A button-styled link to a page outside the app. */
+function OutLink({
+  href,
+  icon,
+  children,
+  variant = 'primary',
+  className,
+}: {
+  href: string;
+  icon: string;
+  children: React.ReactNode;
+  variant?: 'primary' | 'secondary';
+  className?: string;
+}) {
+  return (
+    <a
+      href={href}
+      target={href.startsWith('http') && !href.endsWith('.apk') ? '_blank' : undefined}
+      rel="noreferrer"
+      className={clsx(
+        'inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-[16px] font-semibold transition-[transform,opacity,background-color] active:scale-[0.98]',
+        variant === 'primary'
+          ? 'bg-brand text-brand-fg hover:opacity-90'
+          : 'bg-surface-2 text-fg border border-border hover:bg-elevated',
+        className,
+      )}
+    >
+      <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{icon}</span>
+      {children}
+    </a>
+  );
+}
+
+function FeatureCard({ icon, title, detail }: Feature) {
   return (
     <Card className="h-full">
       <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-brand/25 bg-brand-muted">
         <span aria-hidden="true" className="material-symbols-outlined text-brand text-[22px]">{icon}</span>
       </div>
       <h3 className="text-fg font-semibold text-[17px] mt-4">{title}</h3>
-      <p className="text-brand text-[14px] font-medium mt-1">{pitch}</p>
-      <p className="text-muted text-[14px] leading-relaxed mt-3">{detail}</p>
+      <p className="text-muted text-[15px] leading-relaxed mt-2">{detail}</p>
     </Card>
   );
 }
@@ -158,7 +203,7 @@ function StatPill({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border border-border bg-surface-2 px-4 py-3 text-center">
       <div className="text-fg font-bold text-[20px] tabular-nums">{value}</div>
-      <div className="text-muted text-[12px] mt-0.5">{label}</div>
+      <div className="text-muted text-[13px] mt-0.5">{label}</div>
     </div>
   );
 }
@@ -215,22 +260,21 @@ export default function Landing() {
     <div className="relative min-h-screen bg-app text-fg overflow-x-hidden">
       <header className="sticky top-0 z-50 border-b border-border bg-app/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:gap-4 md:px-8">
-          <Logo size="sm" subtitle="Spendt" />
+          <Logo size="sm" subtitle="SpendIt" />
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden sm:block">
+            <div className="hidden md:block">
               <LandingThemeControl />
             </div>
-            <Button to="/" size="sm">
-              Open app
+            <Button to="/" size="sm" variant="secondary">
+              Open in browser
             </Button>
-            <Button
-              variant="secondary"
-              className="hidden sm:inline-flex"
-              size="sm"
-              onClick={() => window.open(LIVE_DEMO, '_blank', 'noopener,noreferrer')}
+            <a
+              href={DOWNLOAD_APK}
+              className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-[14px] font-semibold text-brand-fg hover:opacity-90"
             >
-              Live demo
-            </Button>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">android</span>
+              Download
+            </a>
           </div>
         </div>
       </header>
@@ -239,151 +283,92 @@ export default function Landing() {
         {/* Hero */}
         <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 md:px-8 md:pt-20 md:pb-24">
           <div className="max-w-3xl animate-fade-in">
-            <h1 className="text-display font-bold text-fg mt-4 tracking-tight">
-              Track every expense before you forget it.
+            <h1 className="text-display font-bold text-fg tracking-tight">
+              Know where your money goes, without typing it all in.
             </h1>
             <p className="text-muted text-[18px] md:text-[20px] leading-relaxed mt-6 max-w-2xl">
-              Spendt is a fast, minimalist money manager that lives on your device — not in the
-              cloud. Log spending in seconds, automate UPI SMS imports on Android, set smart
-              budgets, and see exactly where your money goes. No accounts. No ads. No nonsense.
+              SpendIt turns your bank and UPI texts into expenses, shows what you can still spend
+              today, and reports where the month went. It keeps everything on your phone: no
+              account, no ads, no servers.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 mt-8">
-              <Button to="/add" size="lg">
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">add</span>
-                Start tracking free
-              </Button>
+              <OutLink href={DOWNLOAD_APK} icon="android">
+                Download for Android
+              </OutLink>
               <Button to="/" variant="secondary" size="lg">
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">dashboard</span>
-                Go to dashboard
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">open_in_browser</span>
+                Open in browser
               </Button>
             </div>
-            <p className="text-subtle text-[13px] mt-4">
-              Works in browser, installs as a PWA, and ships as a native Android app.
+            <p className="text-subtle text-[14px] mt-4">
+              Free. Android 7 and later. Older versions and release notes on{' '}
+              <a href={RELEASES} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                GitHub
+              </a>
+              .
             </p>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-12 max-w-3xl">
-            <StatPill label="Tap target" value="2–3" />
-            <StatPill label="Data stored" value="100% local" />
-            <StatPill label="Backend" value="Zero" />
-            <StatPill label="Currencies" value="4" />
+            <StatPill label="Taps to add" value="2" />
+            <StatPill label="Kept on your phone" value="100%" />
+            <StatPill label="Accounts to create" value="0" />
+            <StatPill label="Price" value="Free" />
           </div>
         </section>
 
         {/* Problem */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
           <div className="grid md:grid-cols-2 gap-10 items-center">
-            <div>
-              <h2 className="text-h1 font-semibold text-fg mt-3">
-                Most finance apps make you work harder than your money does.
-              </h2>
-            </div>
-            <div className="flex flex-col gap-4 text-muted text-[15px] leading-relaxed">
+            <h2 className="text-h1 font-semibold text-fg">
+              Most money apps ask you to do the bookkeeping.
+            </h2>
+            <div className="flex flex-col gap-4 text-muted text-[16px] leading-relaxed">
               <p>
-                You swipe your card, get a UPI notification, and promise yourself you will log it
-                later. Later never comes. By month-end you are guessing where ₹12,000 went.
-              </p>
-              <p>
-                Traditional apps demand sign-ups, sync delays, cluttered dashboards, and
-                subscription fees — all to tell you what you already suspect: you spent too much on
-                food delivery.
+                You pay by UPI, get a text, and mean to log it later. Later never comes, and by
+                the end of the month you are guessing where ₹12,000 went.
               </p>
               <p className="text-fg font-medium">
-                Spendt flips the script: capture first, organize later, automate when possible,
-                and keep every record on your device.
+                SpendIt reads the text for you, remembers what each payee is, and shows the month
+                as it happens, so the only thing left is deciding what to do about it.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Philosophy */}
-        <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <Card padding="lg">
-            <h2 className="text-h1 font-semibold text-fg mt-3 max-w-2xl">
-              Built for people who value speed, privacy, and control.
-            </h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-8">
-              {[
-                {
-                  icon: 'speed',
-                  title: 'Instant over feature-rich',
-                  body: 'Every screen loads fast. Every action completes in one gesture.',
-                },
-                {
-                  icon: 'touch_app',
-                  title: 'Capture first',
-                  body: 'Log the expense now. Fix the category tonight. No guilt, no backlog.',
-                },
-                {
-                  icon: 'smart_toy',
-                  title: 'Automation-friendly',
-                  body: 'SMS listeners, deep links, and recurring rules do the boring work.',
-                },
-                {
-                  icon: 'shield',
-                  title: 'Privacy by design',
-                  body: 'IndexedDB on-device storage. Your bank data never touches our servers — because there are none.',
-                },
-              ].map((item) => (
-                <div key={item.title}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-brand text-[24px]">{item.icon}</span>
-                  <h3 className="text-fg font-semibold mt-3">{item.title}</h3>
-                  <p className="text-muted text-[14px] leading-relaxed mt-2">{item.body}</p>
-                </div>
+        {/* Features */}
+        {FEATURE_GROUPS.map((group, i) => (
+          <section
+            key={group.title}
+            className={clsx('mx-auto max-w-6xl px-4 py-16 md:px-8', i > 0 && 'border-t border-border')}
+          >
+            <p className="text-brand text-[14px] font-semibold uppercase tracking-[0.14em]">{group.title}</p>
+            <h2 className="text-h1 font-semibold text-fg mt-2 max-w-2xl">{group.intro}</h2>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">
+              {group.features.map((f) => (
+                <FeatureCard key={f.title} {...f} />
               ))}
             </div>
-          </Card>
-        </section>
+          </section>
+        ))}
 
-        {/* Core features */}
-        <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <h2 className="text-h1 font-semibold text-fg mt-3">Everything you need. Nothing you do not.</h2>
-          <p className="text-muted text-[15px] mt-3 max-w-2xl">
-            The daily loop — add, review, understand — is tuned to under three seconds per entry.
-          </p>
-          <div className="grid md:grid-cols-2 gap-4 mt-10">
-            {CORE_FEATURES.map((f) => (
-              <FeatureCard key={f.title} {...f} />
-            ))}
-          </div>
-        </section>
-
-        {/* Power features */}
-        <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <h2 className="text-h1 font-semibold text-fg mt-3">
-            Serious tooling for people who take money seriously.
-          </h2>
-          <p className="text-muted text-[15px] mt-3 max-w-2xl">
-            Budgets, automation, imports, and backups — the features that turn a tracker into a
-            system.
-          </p>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-10">
-            {POWER_FEATURES.map((f) => (
-              <FeatureCard key={f.title} {...f} />
-            ))}
-          </div>
-        </section>
-
-        {/* Android SMS spotlight */}
+        {/* Bank texts */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
           <Card padding="lg" className="overflow-hidden relative">
             <div className="absolute top-0 right-0 h-48 w-48 rounded-full bg-brand/15 blur-3xl pointer-events-none" />
             <div className="relative grid lg:grid-cols-2 gap-10 items-center">
               <div>
-                <h2 className="text-h1 font-semibold text-fg mt-3">
-                  UPI SMS import — India&apos;s killer feature.
-                </h2>
-                <p className="text-muted text-[15px] leading-relaxed mt-4">
-                  Every UPI debit generates an SMS. Spendt&apos;s custom Capacitor plugin reads
-                  those messages on your Android device, parses amount and merchant, and either
-                  opens a confirmation sheet or saves automatically.
+                <h2 className="text-h1 font-semibold text-fg">Your bank already writes it down.</h2>
+                <p className="text-muted text-[16px] leading-relaxed mt-4">
+                  Every UPI payment sends a text. SpendIt reads it on your phone, finds the amount,
+                  payee and bank, and adds the expense, or asks you first if you prefer.
                 </p>
-                <ul className="flex flex-col gap-3 mt-6 text-[14px]">
+                <ul className="flex flex-col gap-3 mt-6 text-[15px]">
                   {[
-                    'Pre-built templates for common Indian bank & UPI formats',
-                    'Extraction rules: match sender, body regex, set defaults',
-                    'Choose confirm-before-save or fully automatic import',
-                    'Prompt for category, account, or note when rules are unsure',
+                    'Works with the texts of well-known Indian banks and UPI apps',
+                    'Lands on the right account, credit card or savings',
+                    'Card bills, ATM cash and your own transfers aren’t counted as spending',
+                    'Rename a payee once and it’s remembered',
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2 text-muted">
                       <span aria-hidden="true" className="material-symbols-outlined text-success text-[18px] shrink-0 mt-0.5">
@@ -394,101 +379,61 @@ export default function Landing() {
                   ))}
                 </ul>
               </div>
-              <div className="rounded-2xl border border-border bg-surface-2 p-5 font-mono text-[12px] leading-relaxed text-subtle">
-                <p className="text-muted text-[11px] uppercase tracking-widest mb-3">Example flow</p>
+              <div className="rounded-2xl border border-border bg-surface-2 p-5 font-mono text-[13px] leading-relaxed text-subtle">
+                <p className="text-muted text-[11px] uppercase tracking-widest mb-3">Example</p>
                 <p>
-                  <span className="text-brand">SMS received</span>
+                  <span className="text-brand">Text from HDFC Bank</span>
                   <br />
                   Rs.450.00 debited from A/c **1234
                   <br />
-                  UPI/AMAZON PAY/merchant@upi
+                  to VPA swiggy@upi
                 </p>
                 <p className="mt-4">
-                  <span className="text-success">→</span> Rule matches &quot;UPI debit&quot;
+                  <span className="text-success">→</span> Swiggy, Food & Dining
                   <br />
-                  <span className="text-success">→</span> Category: Shopping
+                  <span className="text-success">→</span> HDFC Bank account
                   <br />
-                  <span className="text-success">→</span> Account: HDFC Checking
-                  <br />
-                  <span className="text-success">→</span> Saved in 0.8s
+                  <span className="text-success">→</span> ₹450 off today’s spending
                 </p>
               </div>
             </div>
           </Card>
         </section>
 
-        {/* How it works */}
-        <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <h2 className="text-h1 font-semibold text-fg mt-3">From zero to full control in four steps.</h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">
-            {STEPS.map((s) => (
-              <Card key={s.step} className="relative">
-                <span className="text-brand font-bold text-[28px] tabular-nums opacity-40">{s.step}</span>
-                <h3 className="text-fg font-semibold mt-2">{s.title}</h3>
-                <p className="text-muted text-[14px] leading-relaxed mt-2">{s.body}</p>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Who it's for */}
-        <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <h2 className="text-h1 font-semibold text-fg mt-3">If this sounds like you, Spendt was built for you.</h2>
-          <div className="grid md:grid-cols-3 gap-4 mt-10">
-            {[
-              {
-                icon: 'person',
-                title: 'Busy professionals',
-                body: 'You earn well but lose track of small daily spends. You want clarity without a finance degree.',
-              },
-              {
-                icon: 'family_restroom',
-                title: 'Household budgeters',
-                body: 'Groceries, rent, utilities, kids — multiple budgets across categories and accounts, one view.',
-              },
-              {
-                icon: 'code',
-                title: 'Automation nerds',
-                body: 'You already run MacroDroid or Tasker. Spendt speaks your language with deep links and SMS hooks.',
-              },
-            ].map((persona) => (
-              <Card key={persona.title}>
-                <span aria-hidden="true" className="material-symbols-outlined text-brand text-[28px]">{persona.icon}</span>
-                <h3 className="text-fg font-semibold mt-4">{persona.title}</h3>
-                <p className="text-muted text-[14px] leading-relaxed mt-2">{persona.body}</p>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Privacy */}
+        {/* Privacy and backups */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
           <Card padding="lg">
             <div className="flex flex-col md:flex-row md:items-center gap-8">
               <div className="flex-1">
-                <h2 className="text-h1 font-semibold text-fg mt-3">
-                  Your finances are nobody else&apos;s business.
-                </h2>
-                <p className="text-muted text-[15px] leading-relaxed mt-4">
-                  Spendt stores everything in IndexedDB on your device. No login, no cloud sync, no
-                  third-party analytics. Export JSON backups or CSV files whenever you want. Clear
-                  the database in Settings and you are back to a clean slate. You own your data —
-                  fully, permanently, without asking permission.
+                <h2 className="text-h1 font-semibold text-fg">Your money is nobody else’s business.</h2>
+                <p className="text-muted text-[16px] leading-relaxed mt-4">
+                  Everything stays on your phone, behind a PIN or your fingerprint if you like.
+                  Backups are saved automatically to a folder that survives uninstalling, and you
+                  can sync phones through a file in your own Google Drive. Nothing is sent to us, because there is no “us”
+                  server to send it to.
                 </p>
+                <a
+                  href={PRIVACY}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block mt-4 text-brand text-[15px] font-semibold hover:underline"
+                >
+                  Read the privacy policy
+                </a>
               </div>
               <div className="shrink-0 grid grid-cols-2 gap-3">
                 {[
-                  { icon: 'lock', label: 'No server' },
-                  { icon: 'cloud_off', label: 'Offline-ready' },
-                  { icon: 'download', label: 'Export anytime' },
-                  { icon: 'delete_forever', label: 'Full wipe' },
+                  { icon: 'phone_android', label: 'On your phone' },
+                  { icon: 'lock', label: 'App lock' },
+                  { icon: 'backup', label: 'Automatic backups' },
+                  { icon: 'cloud_off', label: 'Works offline' },
                 ].map((badge) => (
                   <div
                     key={badge.label}
                     className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface/60 px-4 py-4"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-brand text-[24px]">{badge.icon}</span>
-                    <span className="text-fg text-[12px] font-medium text-center">{badge.label}</span>
+                    <span className="text-fg text-[13px] font-medium text-center">{badge.label}</span>
                   </div>
                 ))}
               </div>
@@ -496,72 +441,48 @@ export default function Landing() {
           </Card>
         </section>
 
-        {/* Tech */}
+        {/* How to start */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
-          <h2 className="text-h1 font-semibold text-fg mt-3">Modern tech. No compromises.</h2>
-          <p className="text-muted text-[15px] mt-3 max-w-2xl">
-            React 19, TypeScript, Tailwind CSS, Redux Toolkit, IndexedDB, Vite 8, and Capacitor 8 —
-            a stack chosen for speed, reliability, and a native-feeling PWA experience on any
-            device.
-          </p>
-          <div className="flex flex-wrap gap-2 mt-8">
-            {[
-              'React 19',
-              'TypeScript',
-              'Tailwind CSS',
-              'Redux Toolkit',
-              'IndexedDB',
-              'Vite 8',
-              'PWA',
-              'Capacitor 8',
-              'Android SMS plugin',
-            ].map((tag) => (
-              <span
-                key={tag}
-                className="chip border border-border bg-surface-2 text-muted"
-              >
-                {tag}
-              </span>
+          <h2 className="text-h1 font-semibold text-fg">Up and running in five minutes.</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">
+            {STEPS.map((s) => (
+              <Card key={s.step}>
+                <span className="text-brand font-bold text-[28px] tabular-nums opacity-50">{s.step}</span>
+                <h3 className="text-fg font-semibold mt-2">{s.title}</h3>
+                <p className="text-muted text-[15px] leading-relaxed mt-2">{s.body}</p>
+              </Card>
             ))}
           </div>
         </section>
 
         {/* FAQ */}
         <section className="mx-auto max-w-6xl px-4 py-16 md:px-8 border-t border-border">
-          <h2 className="text-h1 font-semibold text-fg mt-3">Questions? We have answers.</h2>
+          <h2 className="text-h1 font-semibold text-fg">Questions</h2>
           <div className="flex flex-col gap-4 mt-10 max-w-3xl">
             {FAQ.map((item) => (
               <Card key={item.q} padding="md">
-                <h3 className="text-fg font-semibold text-[15px]">{item.q}</h3>
-                <p className="text-muted text-[14px] leading-relaxed mt-2">{item.a}</p>
+                <h3 className="text-fg font-semibold text-[16px]">{item.q}</h3>
+                <p className="text-muted text-[15px] leading-relaxed mt-2">{item.a}</p>
               </Card>
             ))}
           </div>
         </section>
 
-        {/* Final CTA */}
+        {/* Final call */}
         <section className="mx-auto max-w-6xl px-4 py-20 md:px-8">
           <Card padding="lg" className="text-center">
             <Logo size="md" className="justify-center" />
-            <h2 className="text-h1 font-semibold text-fg mt-6">
-              Stop guessing. Start knowing.
-            </h2>
+            <h2 className="text-h1 font-semibold text-fg mt-6">Stop guessing. Start knowing.</h2>
             <p className="text-muted text-[16px] mt-3 max-w-xl mx-auto leading-relaxed">
-              Spendt is free, private, and ready in seconds. Open the app, log your first expense,
-              and feel the difference of a finance tool that respects your time.
+              Free, private, and ready in a minute.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center mt-8">
-              <Button to="/add" size="lg">
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">rocket_launch</span>
-                Get started now
-              </Button>
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => window.open(LIVE_DEMO, '_blank', 'noopener,noreferrer')}
-              >
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">open_in_new</span>
-                Try live demo
+              <OutLink href={DOWNLOAD_APK} icon="android">
+                Download for Android
+              </OutLink>
+              <Button to="/" variant="secondary" size="lg">
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">open_in_browser</span>
+                Open in browser
               </Button>
             </div>
           </Card>
@@ -570,23 +491,19 @@ export default function Landing() {
 
       <footer className="relative z-10 border-t border-border bg-surface/50">
         <div className="mx-auto max-w-6xl px-4 py-8 md:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-subtle text-[13px]">
-            © {new Date().getFullYear()} Spendt — fast, local, yours.
-          </p>
-          <div className="flex items-center gap-4 text-[13px]">
+          <p className="text-subtle text-[14px]">© {new Date().getFullYear()} SpendIt</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[14px]">
             <Link to="/" className="text-brand font-medium hover:underline">
-              Dashboard
+              Open app
             </Link>
-            <Link to="/settings" className="text-muted hover:text-fg transition-colors">
-              Settings
-            </Link>
-            <a
-              href={LIVE_DEMO}
-              target="_blank"
-              rel="noreferrer"
-              className="text-muted hover:text-fg transition-colors"
-            >
-              Live demo
+            <a href={PRIVACY} target="_blank" rel="noreferrer" className="text-muted hover:text-fg">
+              Privacy policy
+            </a>
+            <a href={RELEASES} target="_blank" rel="noreferrer" className="text-muted hover:text-fg">
+              Releases
+            </a>
+            <a href={REPO} target="_blank" rel="noreferrer" className="text-muted hover:text-fg">
+              Source code
             </a>
           </div>
         </div>

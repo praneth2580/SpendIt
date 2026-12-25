@@ -6,7 +6,7 @@ Spendt is a mobile-first Progressive Web App (PWA) for ultra-fast personal expen
 
 It is designed for speed, automation, and minimal interaction, allowing users to log expenses in seconds or auto-fill entries via deep links (e.g., MacroDroid triggers).
 
-Google Sheets is used as the data store, enabling a no-backend architecture.
+All data is stored on the device in IndexedDB, so there is no backend. It runs as an installable PWA and as an Android/iOS app (Capacitor).
 
 ---
 
@@ -36,6 +36,10 @@ Must feel like a native mobile app despite being a PWA.
 * `/add` → Quick Add
 * `/transactions` → History
 * `/stats` → Insights
+* `/people` → People and what they owe
+* `/settings` → Accounts, categories, budgets, recurring payments, SMS rules, CSV, backup
+
+The full route list is in the README.
 
 ---
 
@@ -89,29 +93,26 @@ Supports deep links:
 
 ---
 
-## 5. Data Model (Google Sheets)
+## 5. Data Model
 
-### Transactions
+Types live in `src/store/types.ts`. IndexedDB stores (`src/lib/db.ts`):
 
-* id (UUID)
-* date
-* amount
-* type (debit | credit)
-* category
-* note
-* source (manual | sms)
-* created_at
+* transactions: expense, income or transfer, with optional category, account, person, payment method, refund links, splits and shares
+* accounts: type, starting balance, optional bank (`src/lib/banks.ts`)
+* categories, budgets, recurring rules, people, extraction rules (SMS), settings
 
-### Categories
-
-* id
-* name
-* icon
-* color
+Account balances, category totals and the month summary are recalculated from transactions; they are never edited directly.
 
 ---
 
 ## 6. Automation Flow
+
+### Android SMS import (built in)
+
+* `UpiSmsReceiver.java` reads bank/UPI texts and `PaymentSms.java` parses them
+* Messages wait in a queue until the app picks them up (`src/lib/smsImport.ts`)
+* The bank is found from the sender id or the text, and the payment goes to that bank's account
+* Extraction rules and earlier corrections fill in the name and category
 
 ### External Trigger (MacroDroid)
 
@@ -195,8 +196,7 @@ Supports deep links:
 
 * No internet:
 
-  * Store locally (IndexedDB)
-  * Sync later
+  * Nothing changes: all data is local
 
 * Duplicate SMS entries:
 
@@ -218,10 +218,10 @@ Supports deep links:
 
 ## 12. Tech Stack
 
-* Vite + React + TypeScript
-* Zustand (state)
-* IndexedDB (offline)
-* Google Sheets API
+* Vite + React + TypeScript + Tailwind CSS
+* Redux Toolkit (state)
+* IndexedDB via `idb` (storage)
+* Capacitor (Android/iOS), with custom Java plugins for SMS, backups, widgets and alarms
 * vite-plugin-pwa
 
 ---
@@ -229,10 +229,8 @@ Supports deep links:
 ## 13. Future Enhancements
 
 * Smart category detection (AI)
-* Recurring expenses
 * Budget alerts
-* Multi-device sync improvements
-* Optional backend upgrade
+* Sync between devices
 
 ---
 

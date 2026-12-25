@@ -8,6 +8,7 @@ import type {
   Transaction,
   TransactionType,
 } from '../store/types';
+import { getBank } from './banks';
 import { findPersonByName } from './people';
 
 export type CsvRow = Record<string, string>;
@@ -259,11 +260,12 @@ export function exportTransactionsCsv(
 }
 
 export function exportAccountsCsv(accounts: Account[]): string {
-  const headers = ['id', 'name', 'type', 'icon', 'color', 'startingBalance', 'balance'];
+  const headers = ['id', 'name', 'type', 'bank', 'icon', 'color', 'startingBalance', 'balance'];
   const rows = accounts.map((a) => ({
     id: a.id,
     name: a.name,
     type: a.type,
+    bank: getBank(a.bankId)?.name ?? '',
     icon: a.icon,
     color: a.color,
     startingbalance: a.startingBalance,

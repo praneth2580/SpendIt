@@ -79,6 +79,14 @@ npm run preview   # serve dist/ locally
 npm run lint
 ```
 
+### Tests
+
+```bash
+npm test   # Vitest, for the logic in src/lib
+```
+
+Android parsing tests: `cd android && ./gradlew testDebugUnitTest`.
+
 ## Deploy to GitHub Pages
 
 The app is published under the `SpendIt` repo name with a subpath base:

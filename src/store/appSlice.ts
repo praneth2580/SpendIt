@@ -20,7 +20,7 @@ import {
   findMatchingTransaction,
   processRecurringRules,
 } from '../lib/recurring';
-import { setMonthStartDay } from '../lib/month';
+import { getMonthStart, setMonthStartDay } from '../lib/month';
 import { involvesPerson } from '../lib/people';
 import { withRollover } from '../lib/rollover';
 import {
@@ -76,11 +76,7 @@ function buildUserSummary(
   const netWorthChangePercent =
     accounts.length > 0
       ? (() => {
-          const startOfMonth = new Date(
-            new Date().getFullYear(),
-            new Date().getMonth(),
-            1,
-          );
+          const startOfMonth = getMonthStart(new Date());
           const monthStartTransactions = transactions.filter(
             (transaction) => new Date(transaction.createdAt) < startOfMonth,
           );

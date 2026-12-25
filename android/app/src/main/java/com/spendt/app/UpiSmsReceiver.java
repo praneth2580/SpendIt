@@ -67,14 +67,18 @@ public class UpiSmsReceiver extends BroadcastReceiver {
             if (added.pairSpent > 0) {
                 SpendtPrefs.removeSpent(app, added.pairSpent, added.pairTimestamp, Calendar.getInstance());
                 BudgetWidget.refreshAll(app);
+                TodayWidget.refreshAll(app);
             }
             String about = added.pairId != null ? added.pairId : added.id;
             SpendtNotificationHelper.showMoneyMoved(app, about, added.kind, payment.amount);
             return;
         }
         if (!payment.income) {
-            SpendtPrefs.addSpent(app, payment.amount, Calendar.getInstance());
+            Calendar today = Calendar.getInstance();
+            SpendtPrefs.addSpent(app, payment.amount, today);
+            SpendtPrefs.addSpentToday(app, payment.amount, 1, today);
             BudgetWidget.refreshAll(app);
+            TodayWidget.refreshAll(app);
         }
         String name = SpendtPrefs.getLearnedName(app, payment.name);
         SpendtNotificationHelper.showPaymentAdded(app, added.id, payment, name);

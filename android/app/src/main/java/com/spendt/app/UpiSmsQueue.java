@@ -22,6 +22,8 @@ public final class UpiSmsQueue {
     private static final int MAX_RECENT = 200;
     /** Unread messages from before payments were read here */
     private static final String OLD_KEY = "messages";
+    /** Categories picked on payment notifications, for the app to save */
+    private static final String KEY_EDITS = "edits";
 
     private UpiSmsQueue() {}
 
@@ -194,6 +196,36 @@ public final class UpiSmsQueue {
             prefs.edit().remove(OLD_KEY).commit();
         }
         return read(prefs, KEY);
+    }
+
+    /** A later pick for the same payment replaces the earlier one. */
+    static synchronized void addEdit(Context context, String id, String categoryId, long at) {
+        SharedPreferences prefs = prefs(context);
+        JSONArray rest = without(read(prefs, KEY_EDITS), id);
+        JSObject edit = new JSObject();
+        edit.put("id", id);
+        edit.put("categoryId", categoryId);
+        edit.put("at", at);
+        rest.put(edit);
+        prefs.edit().putString(KEY_EDITS, rest.toString()).commit();
+    }
+
+    static synchronized JSONArray edits(Context context) {
+        return read(prefs(context), KEY_EDITS);
+    }
+
+    static synchronized void removeEdit(Context context, String id) {
+        SharedPreferences prefs = prefs(context);
+        prefs.edit().putString(KEY_EDITS, without(read(prefs, KEY_EDITS), id).toString()).commit();
+    }
+
+    private static JSONArray without(JSONArray items, String id) {
+        JSONArray rest = new JSONArray();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item != null && !id.equals(item.optString("id"))) rest.put(item);
+        }
+        return rest;
     }
 
     static synchronized void remove(Context context, String id) {

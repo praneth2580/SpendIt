@@ -26,7 +26,12 @@ import { formatCurrency } from './format';
 import { findCorrection } from './learnedNames';
 import { daysBetween } from './recurring';
 import { announceSaved } from './savedToast';
-import { finishUpiSms, getQueuedUpiSms } from './upiSms';
+import {
+  finishNotificationEdit,
+  finishUpiSms,
+  getNotificationEdits,
+  getQueuedUpiSms,
+} from './upiSms';
 import { findCategoryForNote } from './usage';
 
 type SmsText = { sender: string; body: string };
@@ -414,6 +419,31 @@ async function importQueued() {
     await savePayment(payment);
     // Payments that came in while the app was closed already had a notification.
     if (message.askName) announcePayment(payment);
+  }
+  await applyNotificationEdits();
+}
+
+/** A category picked on a notification is kept this long, waiting for its payment. */
+const EDIT_DAYS = 30;
+
+/** Categories picked on payment notifications while the app was closed. */
+async function applyNotificationEdits() {
+  for (const edit of await getNotificationEdits()) {
+    const { transactions, categories } = store.getState().app;
+    const tx = transactions.find((t) => t.id === edit.id);
+    const category = categories.find((c) => c.id === edit.categoryId);
+    if (!tx) {
+      // Its payment is still in the queue, waiting for a question to be answered.
+      if (Date.now() - edit.at > EDIT_DAYS * 86_400_000) await finishNotificationEdit(edit.id);
+      continue;
+    }
+    if (category && tx.type === 'expense' && tx.categoryId !== category.id) {
+      // Changing it by hand this way also teaches the category for next time.
+      await store
+        .dispatch(updateTransaction({ ...tx, categoryId: category.id, icon: category.icon }))
+        .unwrap();
+    }
+    await finishNotificationEdit(edit.id);
   }
 }
 

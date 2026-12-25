@@ -1,4 +1,9 @@
-import { UpiSms, type CardDueMessage, type UpiSmsMessage } from '../plugins/upi-sms';
+import {
+  UpiSms,
+  type CardDueMessage,
+  type NotificationEdit,
+  type UpiSmsMessage,
+} from '../plugins/upi-sms';
 import { isAndroid } from './capacitor';
 
 export async function getUpiSmsPermissionStatus() {
@@ -21,6 +26,16 @@ export async function getQueuedUpiSms(): Promise<(UpiSmsMessage | CardDueMessage
 
 export async function finishUpiSms(id: string) {
   if (isAndroid) await UpiSms.finish({ id });
+}
+
+export async function getNotificationEdits(): Promise<NotificationEdit[]> {
+  if (!isAndroid) return [];
+  const { edits } = await UpiSms.getEdits();
+  return edits ?? [];
+}
+
+export async function finishNotificationEdit(id: string) {
+  if (isAndroid) await UpiSms.finishEdit({ id });
 }
 
 export function onUpiSms(handler: () => void) {

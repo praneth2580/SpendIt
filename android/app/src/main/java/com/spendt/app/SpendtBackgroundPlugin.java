@@ -42,6 +42,31 @@ public class SpendtBackgroundPlugin extends Plugin {
         String mode = call.getString("smsImportMode", "confirm");
         SpendtPrefs.saveSmsSettings(getContext(), autoImport, mode);
         SpendtPrefs.saveLearnedNames(getContext(), call.getString("namesJson", "{}"));
+        SpendtPrefs.saveCategories(
+            getContext(),
+            call.getString("categoriesJson", "{}"),
+            call.getString("topCategoriesJson", "[]")
+        );
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncTodayWidget(PluginCall call) {
+        SpendtPrefs.saveToday(
+            getContext(),
+            call.getString("day", ""),
+            call.getData().optDouble("spent", 0),
+            call.getInt("count", 0),
+            call.getString("symbol", "")
+        );
+        TodayWidget.refreshAll(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncBillsWidget(PluginCall call) {
+        SpendtPrefs.saveBills(getContext(), call.getString("billsJson", "[]"), call.getString("symbol", ""));
+        BillsWidget.refreshAll(getContext());
         call.resolve();
     }
 

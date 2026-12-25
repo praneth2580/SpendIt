@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.Calendar;
 import java.util.Locale;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -27,6 +28,12 @@ public final class SpendtPrefs {
     private static final String KEY_BUDGET_NEXT_BILLS = "budget_next_bills";
     private static final String KEY_BUDGET_ROLLOVER = "budget_rollover";
     private static final String KEY_BUDGET_SYMBOL = "budget_symbol";
+    private static final String KEY_LEARNED_CATEGORIES = "learned_categories";
+    private static final String KEY_TOP_CATEGORIES = "top_categories";
+    private static final String KEY_TODAY_DAY = "today_day";
+    private static final String KEY_TODAY_SPENT = "today_spent";
+    private static final String KEY_TODAY_COUNT = "today_count";
+    private static final String KEY_BILLS = "bills_json";
 
     private SpendtPrefs() {}
 
@@ -58,6 +65,32 @@ public final class SpendtPrefs {
 
     static void saveLearnedNames(Context context, String namesJson) {
         prefs(context).edit().putString(KEY_LEARNED_NAMES, namesJson).apply();
+    }
+
+    static void saveCategories(Context context, String learnedJson, String topJson) {
+        prefs(context).edit()
+            .putString(KEY_LEARNED_CATEGORIES, learnedJson != null ? learnedJson : "{}")
+            .putString(KEY_TOP_CATEGORIES, topJson != null ? topJson : "[]")
+            .apply();
+    }
+
+    /** The category ({@code id}, {@code name}) the person gave payments to this payee, or null. */
+    static JSONObject getLearnedCategory(Context context, String name) {
+        try {
+            return new JSONObject(prefs(context).getString(KEY_LEARNED_CATEGORIES, "{}"))
+                .optJSONObject(name.trim().toLowerCase(Locale.ROOT));
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    /** The most used categories, each with {@code id} and {@code name}. */
+    static JSONArray getTopCategories(Context context) {
+        try {
+            return new JSONArray(prefs(context).getString(KEY_TOP_CATEGORIES, "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
     }
 
     /** What the person renamed this payee to, or the same name. */
@@ -149,6 +182,71 @@ public final class SpendtPrefs {
         paid.setTimeInMillis(paidAt);
         if (BudgetSnapshot.monthOf(paid, startDay).equals(BudgetSnapshot.monthOf(now, startDay))) {
             addSpent(context, -amount, now);
+        }
+        if (dayOf(paid).equals(dayOf(now))) addSpentToday(context, -amount, -1, now);
+    }
+
+    static String dayOf(Calendar date) {
+        return String.format(
+            Locale.US, "%04d-%02d-%02d",
+            date.get(Calendar.YEAR), date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)
+        );
+    }
+
+    static void saveToday(Context context, String day, double spent, int count, String symbol) {
+        prefs(context).edit()
+            .putString(KEY_TODAY_DAY, day)
+            .putString(KEY_TODAY_SPENT, Double.toString(spent))
+            .putInt(KEY_TODAY_COUNT, count)
+            .putString(KEY_BUDGET_SYMBOL, symbol)
+            .apply();
+    }
+
+    public static boolean hasToday(Context context) {
+        return prefs(context).contains(KEY_TODAY_DAY);
+    }
+
+    /** Spent today; 0 when what the app saved was for another day. */
+    public static double getSpentToday(Context context, Calendar today) {
+        SharedPreferences prefs = prefs(context);
+        if (!dayOf(today).equals(prefs.getString(KEY_TODAY_DAY, ""))) return 0;
+        return Double.parseDouble(prefs.getString(KEY_TODAY_SPENT, "0"));
+    }
+
+    public static int getCountToday(Context context, Calendar today) {
+        SharedPreferences prefs = prefs(context);
+        if (!dayOf(today).equals(prefs.getString(KEY_TODAY_DAY, ""))) return 0;
+        return prefs.getInt(KEY_TODAY_COUNT, 0);
+    }
+
+    /** Keeps the "Spent today" widget right until the app opens and saves the payment. */
+    static void addSpentToday(Context context, double amount, int count, Calendar now) {
+        if (!hasToday(context)) return;
+        SharedPreferences prefs = prefs(context);
+        prefs.edit()
+            .putString(KEY_TODAY_DAY, dayOf(now))
+            .putString(KEY_TODAY_SPENT, Double.toString(Math.max(0, getSpentToday(context, now) + amount)))
+            .putInt(KEY_TODAY_COUNT, Math.max(0, getCountToday(context, now) + count))
+            .apply();
+    }
+
+    static void saveBills(Context context, String billsJson, String symbol) {
+        prefs(context).edit()
+            .putString(KEY_BILLS, billsJson != null ? billsJson : "[]")
+            .putString(KEY_BUDGET_SYMBOL, symbol)
+            .apply();
+    }
+
+    public static boolean hasBills(Context context) {
+        return prefs(context).contains(KEY_BILLS);
+    }
+
+    /** Each with {@code name}, {@code amount}, {@code due} (yyyy-mm-dd) and {@code overdue}. */
+    public static JSONArray getBills(Context context) {
+        try {
+            return new JSONArray(prefs(context).getString(KEY_BILLS, "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
         }
     }
 

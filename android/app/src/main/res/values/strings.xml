@@ -30,4 +30,35 @@
         <item quantity="one">%1$s left for %2$d day</item>
         <item quantity="other">%1$s left for %2$d days</item>
     </plurals>
+    <string name="today_widget_name">Spent today</string>
+    <string name="today_widget_description">What you spent today and this month</string>
+    <string name="today_title">Spent today</string>
+    <string name="today_open_app">Open SpendIt to see today’s spending</string>
+    <string name="today_nothing">Nothing yet</string>
+    <string name="today_with_month">%1$s · %2$s this month</string>
+    <string name="today_preview_amount">₹640</string>
+    <string name="today_preview_detail">3 payments · ₹18,250 this month</string>
+    <plurals name="today_payments">
+        <item quantity="one">%d payment</item>
+        <item quantity="other">%d payments</item>
+    </plurals>
+    <string name="bills_widget_name">Upcoming bills</string>
+    <string name="bills_widget_description">Your next bills and when they are due</string>
+    <string name="bills_title">Coming up</string>
+    <string name="bills_none">No bills in the next 30 days</string>
+    <string name="bills_open_app">Open SpendIt to see your bills</string>
+    <string name="bills_overdue">Overdue</string>
+    <string name="bills_today">Today</string>
+    <string name="bills_tomorrow">Tomorrow</string>
+    <plurals name="bills_in_days">
+        <item quantity="one">In %d day</item>
+        <item quantity="other">In %d days</item>
+    </plurals>
+    <string name="bills_preview_name_1">Rent</string>
+    <string name="bills_preview_name_2">Netflix</string>
+    <string name="bills_preview_name_3">HDFC card bill</string>
+    <string name="bills_preview_days">In 4 days</string>
+    <string name="bills_preview_amount_1">₹18,000</string>
+    <string name="bills_preview_amount_2">₹649</string>
+    <string name="bills_preview_amount_3">₹12,480</string>
 </resources>

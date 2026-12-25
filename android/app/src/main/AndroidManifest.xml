@@ -96,5 +96,37 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/spendt_budget_widget" />
         </receiver>
+
+        <receiver
+            android:name=".TodayWidget"
+            android:label="@string/today_widget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/spendt_today_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".BillsWidget"
+            android:label="@string/bills_widget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/spendt_bills_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".SmsActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

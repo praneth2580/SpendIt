@@ -101,6 +101,22 @@ public class UpiSmsPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Categories picked on notifications while the app was closed. */
+    @PluginMethod
+    public void getEdits(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("edits", UpiSmsQueue.edits(getContext()));
+        call.resolve(result);
+    }
+
+    /** The app has saved this pick, or given up on it. */
+    @PluginMethod
+    public void finishEdit(PluginCall call) {
+        String id = call.getString("id");
+        if (id != null) UpiSmsQueue.removeEdit(getContext(), id);
+        call.resolve();
+    }
+
     private String getSmsPermissionState() {
         PermissionState receive = getPermissionState(SMS);
         if (receive == PermissionState.GRANTED) {

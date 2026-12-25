@@ -1,5 +1,6 @@
 import type { AppSettings, RecurringRule } from '../store/types';
 import { isAndroid } from './capacitor';
+import type { CategoryChoice } from './learnedNames';
 
 let exactAlarmPrompted = false;
 
@@ -29,7 +30,11 @@ export async function syncNativeBackgroundSchedule(
 /** Android reads messages while the app is closed, so it needs its own copy of the setting. */
 export async function syncNativeSmsSettings(
   settings: Pick<AppSettings, 'smsAutoImport' | 'smsImportMode'>,
-  learnedNames: Record<string, string>,
+  learned: {
+    names: Record<string, string>;
+    categories: Record<string, CategoryChoice>;
+    topCategories: CategoryChoice[];
+  },
 ): Promise<void> {
   if (!isAndroid) return;
   try {
@@ -37,7 +42,9 @@ export async function syncNativeSmsSettings(
     await SpendtBackground.syncSmsSettings({
       smsAutoImport: settings.smsAutoImport,
       smsImportMode: settings.smsImportMode,
-      namesJson: JSON.stringify(learnedNames),
+      namesJson: JSON.stringify(learned.names),
+      categoriesJson: JSON.stringify(learned.categories),
+      topCategoriesJson: JSON.stringify(learned.topCategories),
     });
   } catch (error) {
     console.warn('[spendt-background] sms settings sync failed', error);

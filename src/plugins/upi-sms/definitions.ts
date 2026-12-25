@@ -39,6 +39,15 @@ export interface CardDueMessage {
   dedupeKey: string;
 }
 
+/** A category picked on the notification of a payment, while the app was closed. */
+export interface NotificationEdit {
+  /** Id of the payment's transaction */
+  id: string;
+  categoryId: string;
+  /** When it was picked, in milliseconds */
+  at: number;
+}
+
 export interface UpiSmsPermissionStatus {
   sms: 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
 }
@@ -50,6 +59,10 @@ export interface UpiSmsPlugin {
   getPending(): Promise<{ messages: (UpiSmsMessage | CardDueMessage)[] }>;
   /** Saved or dismissed, so it can be forgotten */
   finish(options: { id: string }): Promise<void>;
+  /** Categories picked on notifications, not applied yet */
+  getEdits(): Promise<{ edits: NotificationEdit[] }>;
+  /** Applied or too old, so it can be forgotten */
+  finishEdit(options: { id: string }): Promise<void>;
   addListener(
     eventName: 'upiSmsReceived',
     listenerFunc: () => void,
